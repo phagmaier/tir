@@ -59,11 +59,6 @@ interface KeyedCommand {
   readonly command: Command;
 }
 
-export const ELEMENT_FLOW: readonly KeyedCommand[] = [
-  { name: "New element after this one", key: "Enter", command: enter },
-  { name: "Change an empty element", key: "Tab", command: tab },
-];
-
 export type FormatId = "bold" | "italic" | "underline" | "centred" | "dual" | "pageBreak";
 
 export interface Format extends KeyedCommand {
@@ -134,7 +129,8 @@ const bound = (commands: readonly KeyedCommand[]): KeyBindings =>
   Object.fromEntries(commands.map(({ key, command }) => [key, command]));
 
 export const screenplayKeys: KeyBindings = {
-  ...bound(ELEMENT_FLOW),
+  Enter: enter,
+  Tab: tab,
   "Shift-Tab": tabWhileSuggesting,
   Backspace: chainCommands(deleteAcross, removeEmptyParenthetical),
   "Shift-Backspace": deleteAcross,

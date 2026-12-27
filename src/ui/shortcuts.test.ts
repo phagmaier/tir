@@ -52,7 +52,7 @@ describe("the keyboard shortcuts sheet", () => {
       ["Shot", ["Ctrl+7"]],
       ["General", ["Ctrl+0"]],
       ["New element after this one", ["Enter"]],
-      ["Change an empty element", ["Tab"]],
+      ["Change an empty element", ["Tab", "Enter"]],
     ]);
     expect(rowsUnder("Format")).toEqual([
       ["Bold", ["Ctrl+B"]],

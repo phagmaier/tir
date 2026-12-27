@@ -1,13 +1,21 @@
+import { keydownHandler } from "prosemirror-keymap";
 import { type EditorState, Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { ELEMENT_TYPES, type ElementType } from "../core/model.ts";
+import { autocompleteOpen } from "./autocomplete.ts";
 import { ELEMENTS, FORMATS, type Format, type FormatId, HISTORY } from "./command-records.ts";
-import { setElementType } from "./commands.ts";
+import { caretInEmptyElement, setElementType } from "./commands.ts";
 import { button, el, icon, keepFocusInTheScript, markAvailable } from "./dom.ts";
 import { isReading } from "./editor.ts";
 import { elementTypeOf } from "./editor-model.ts";
 import { FoldMenu } from "./fold-menu.ts";
-import { ariaKeyShortcuts, keyLabel, type ProseMirrorKey, withKeys } from "./key-records.ts";
+import {
+  ariaKeyShortcuts,
+  isAHeldEnter,
+  keyLabel,
+  type ProseMirrorKey,
+  withKeys,
+} from "./key-records.ts";
 
 const FACES = {
   bold: '<span class="format-letter" style="font-weight: 700">B</span>',
@@ -117,7 +125,17 @@ export function elementPicker(dom: HTMLElement, shortcuts: () => void): Plugin {
     menu.showChoice(type && ELEMENTS[type].name);
     shown = type;
   };
+  const openInAnEmptyElement = keydownHandler({
+    Enter: (state) => {
+      if (autocompleteOpen(state) || !caretInEmptyElement(state)) return false;
+      menu.openFromTheScript();
+      return true;
+    },
+  });
   return new Plugin({
+    props: {
+      handleKeyDown: (view, event) => !isAHeldEnter(event) && openInAnEmptyElement(view, event),
+    },
     view(view) {
       editor = view;
       menu.close();

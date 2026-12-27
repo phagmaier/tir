@@ -135,6 +135,9 @@ const MODIFIER_KEYS: ReadonlySet<string> = new Set([
   "CapsLock",
 ]);
 
+export const isAHeldEnter = ({ key, repeat }: Pick<KeyboardEvent, "key" | "repeat">): boolean =>
+  repeat && key === "Enter";
+
 export const holdsAModifier = ({ key }: Pick<KeyboardEvent, "key">): boolean =>
   MODIFIER_KEYS.has(key);
 
@@ -164,6 +167,11 @@ export const BOOKMARK: NamedKey = { name: "Bookmark the word or selection", key:
 export const PASSAGE_NOTE: NamedKey = { name: "Add or edit a note", key: "Mod-Shift-m" };
 export const NEXT_MISSPELLING: NamedKey = { name: "Next misspelling and its spellings", key: "F7" };
 export const NEXT_FORMATTING_FINDING: NamedKey = { name: "Next formatting finding", key: "F8" };
+
+export const ELEMENT_FLOW_KEYS: readonly KeyGroup[] = [
+  { name: "New element after this one", keys: ["Enter"] },
+  { name: "Change an empty element", keys: ["Tab", "Enter"] },
+];
 
 export const SELECT_ALL: NamedKey = { name: "Select the whole script", key: "Mod-a" };
 export const CUT: ProseMirrorKey = "Mod-x";

@@ -23,6 +23,14 @@ function holdsNothingTyped(node: Node): boolean {
   return text === "" || (isParenthetical(node) && text === "()");
 }
 
+export function caretInEmptyElement({ selection }: EditorState): boolean {
+  return (
+    selection instanceof TextSelection &&
+    selection.empty &&
+    holdsNothingTyped(selection.$from.parent)
+  );
+}
+
 function endsTypedText(node: Node, offset: number): boolean {
   const text = node.textContent;
   if (offset === text.length) return true;
@@ -101,7 +109,7 @@ function splitInTwoOfItsType(tr: Transaction, $inside: ResolvedPos): void {
 
 export const enter: Command = (state, dispatch) => {
   if (!(state.selection instanceof TextSelection)) return false;
-  if (!dispatch) return true;
+  if (!dispatch || caretInEmptyElement(state)) return true;
   const tr = state.tr;
   if (!state.selection.empty) tr.deleteSelection();
   const { $from } = tr.selection;

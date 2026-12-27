@@ -1,6 +1,12 @@
 import type { EditorState } from "prosemirror-state";
 import { button, el, icon, keepFocusInTheScript } from "./dom.ts";
-import { ariaKeyShortcuts, keyLabel, type ProseMirrorKey, SHORTCUTS_SHEET } from "./key-records.ts";
+import {
+  ariaKeyShortcuts,
+  isAHeldEnter,
+  keyLabel,
+  type ProseMirrorKey,
+  SHORTCUTS_SHEET,
+} from "./key-records.ts";
 import { moveFocusAmong, Popover, placeWithinWindow, UP_DOWN_HOME_AND_END } from "./popover.ts";
 
 export interface FoldItem {
@@ -41,7 +47,12 @@ export class FoldMenu {
     escape: () => {
       if (!this.closeGivingBackFocus()) this.options.toScript();
     },
+    refocus: (trigger) => {
+      if (this.openedFromTheScript) this.options.toScript();
+      else trigger.focus({ preventScroll: true });
+    },
   });
+  private openedFromTheScript = false;
   private readonly options: FoldMenuOptions;
 
   constructor(group: HTMLElement, options: FoldMenuOptions) {
@@ -56,9 +67,10 @@ export class FoldMenu {
     keepFocusInTheScript(this.trigger);
     this.trigger.addEventListener("click", (event) => {
       if (this.popover.isOpen) {
-        this.close();
+        this.closeGivingBackFocus();
         return;
       }
+      this.openedFromTheScript = false;
       const rows = this.open();
       if (clickedByKey(event)) focusTheCheckedRow(rows);
     });
@@ -68,7 +80,8 @@ export class FoldMenu {
     keepFocusInTheScript(this.menu);
     this.menu.addEventListener("keydown", (event) => {
       if (event.isComposing) return;
-      if (event.code === "Tab") this.close();
+      if (event.code === "Tab") this.leaveByTab(event);
+      else if (isAHeldEnter(event)) event.preventDefault();
       else moveFocusAmong([...this.menu.querySelectorAll("button")], event, UP_DOWN_HOME_AND_END);
     });
     group.after(this.menu);
@@ -78,6 +91,11 @@ export class FoldMenu {
     const { name } = this.options;
     this.shownName.textContent = choice ?? name;
     this.trigger.setAttribute("aria-label", label ?? (choice ? `${name}: ${choice}` : name));
+  }
+
+  openFromTheScript(): void {
+    this.openedFromTheScript = true;
+    focusTheCheckedRow(this.open());
   }
 
   close(): void {
@@ -92,6 +110,15 @@ export class FoldMenu {
     const hadFocus = this.menu.contains(document.activeElement);
     this.popover.close(hadFocus);
     return hadFocus;
+  }
+
+  private leaveByTab(event: KeyboardEvent): void {
+    if (!this.openedFromTheScript) {
+      this.close();
+      return;
+    }
+    event.preventDefault();
+    this.closeGivingBackFocus();
   }
 
   private open(): HTMLButtonElement[] {

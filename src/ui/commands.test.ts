@@ -95,7 +95,30 @@ describe("Enter at the end of an element starts the next by Final Draft's Return
       [shot("CLOSE ON THE LAMP"), action("|")],
     ],
     ["General → General", [general("A sign.|")], "Enter", [general("A sign."), general("|")]],
-    ["an empty element too", [cue("|")], "Enter", [cue(""), dialogue("|")]],
+  ]);
+});
+
+describe("Enter in an element holding nothing typed", () => {
+  test.each([
+    ["Scene Heading", heading("|")],
+    ["Action", action("|")],
+    ["Character", cue("|")],
+    ["Parenthetical", paren("|")],
+    ["Parenthetical, between its parentheses", paren("(|)")],
+    ["Parenthetical, before them", paren("|()")],
+    ["Parenthetical, after them", paren("()|")],
+    ["Dialogue", dialogue("|")],
+    ["Transition", transition("|")],
+    ["Shot", shot("|")],
+    ["General", general("|")],
+  ])("changes nothing, leaving the choice to the picker: %s", (_name, blank) => {
+    const state = stateOf([action("Rain."), blank]);
+    expect(press(state, "Enter")).toEqual({ state, handled: true });
+  });
+
+  checkRows([
+    ["not with a lone parenthesis", [paren("(|")], "Enter", [paren("("), dialogue("|")]],
+    ["not with only spaces", [action("  |")], "Enter", [action("  "), action("|")]],
   ]);
 });
 

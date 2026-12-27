@@ -24,6 +24,7 @@ import {
 } from "../core/suggestions.ts";
 import { el } from "./dom.ts";
 import { elementTypeOf, startElement } from "./editor-model.ts";
+import { isAHeldEnter } from "./key-records.ts";
 import { type LineAt, ListPopup, lineAt } from "./list-popup.ts";
 import { ownStep } from "./undo.ts";
 import { scriptOf } from "./viewport.ts";
@@ -310,7 +311,8 @@ export const autocomplete: Plugin<State> = new Plugin<State>({
     },
   },
   props: {
-    handleKeyDown: popupKeys,
+    handleKeyDown: (view, event) =>
+      (isAHeldEnter(event) && autocompleteOpen(view.state)) || popupKeys(view, event),
     handleDOMEvents: {
       blur(view) {
         closeAutocomplete(view.state, view.dispatch);

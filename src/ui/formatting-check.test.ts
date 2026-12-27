@@ -562,13 +562,23 @@ describe("a cue or scene heading still being entered", () => {
     expect(check.explainedAtCaret()).toBe(CUE_ALONE);
   });
 
-  it("marks a cue abandoned by Enter in its empty Dialogue", () => {
+  it("adds no stray blank, mark or count for Enter pressed again in the empty Dialogue", () => {
     const check = startingACue(ROWE_HAS_SPOKEN, "ROWE");
     check.press("Enter");
     check.press("Enter");
     vi.advanceTimersByTime(150);
-    expect(check.texts().slice(4)).toEqual(["character: ROWE", "dialogue: ", "action: "]);
-    expect(check.explained()).toEqual([CUE_ALONE, EMPTY]);
+    expect(check.texts().slice(4)).toEqual(["character: ROWE", "dialogue: "]);
+    expect(check.explained()).toEqual([]);
+    expect(check.count()).toBe("0");
+  });
+
+  it("marks a cue abandoned by making its empty Dialogue Action", () => {
+    const check = startingACue(ROWE_HAS_SPOKEN, "ROWE");
+    check.press("Enter");
+    check.press("Ctrl-2");
+    vi.advanceTimersByTime(150);
+    expect(check.texts().slice(4)).toEqual(["character: ROWE", "action: "]);
+    expect(check.explained()).toEqual([CUE_ALONE]);
   });
 
   it("treats Undo and Redo in the speech as editing it, and marks it once the caret leaves", () => {

@@ -1,11 +1,12 @@
 import { ELEMENT_TYPES } from "../core/model.ts";
-import { ELEMENT_FLOW, ELEMENTS, FORMATS, HISTORY } from "./command-records.ts";
+import { ELEMENTS, FORMATS, HISTORY } from "./command-records.ts";
 import { Dialog } from "./dialog.ts";
 import { button, el } from "./dom.ts";
 import {
   BACK_TO_THE_SCRIPT,
   BOOKMARK,
   CUT_COPY_PASTE,
+  ELEMENT_FLOW_KEYS,
   FIND_AND_REPLACE,
   FOCUS_MODE,
   GO_BACK,
@@ -53,10 +54,7 @@ const COLUMNS: readonly (readonly Group[])[] = [
   [
     {
       heading: "Elements",
-      shortcuts: [
-        ...ELEMENT_TYPES.map((type) => named(ELEMENTS[type])),
-        ...ELEMENT_FLOW.map(named),
-      ],
+      shortcuts: [...ELEMENT_TYPES.map((type) => named(ELEMENTS[type])), ...ELEMENT_FLOW_KEYS],
     },
   ],
   [

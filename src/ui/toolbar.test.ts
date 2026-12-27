@@ -3,12 +3,24 @@ import { undoDepth } from "prosemirror-history";
 import { AllSelection, EditorState, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
+import {
+  action,
+  cue,
+  dialogue,
+  general,
+  heading,
+  paren,
+  shot,
+  transition,
+} from "../core/fixtures/scripts.ts";
+import type { Element as ScriptElement } from "../core/model.ts";
+import { popupOf } from "./autocomplete.ts";
 import { belowTheLastElement, show, stateOf } from "./editor-harness.ts";
 import { schema } from "./editor-model.ts";
 import {
   pressEscape,
   pressKey,
+  pressOnAButton,
   recordEscapesPassedOn,
   SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT,
   TAB,
@@ -563,6 +575,177 @@ describe("the element picker", () => {
     for (let at = 0; at < 8; at++) (rows()[at] as HTMLButtonElement).click();
     expect(view.state.doc).toBe(state.doc);
     view.destroy();
+  });
+});
+
+describe("Enter in an empty element", () => {
+  const ENTER: KeyboardEventInit = { key: "Enter", code: "Enter", keyCode: 13 };
+  const HELD_ENTER: KeyboardEventInit = { ...ENTER, repeat: true };
+
+  function writingIn(elements: readonly ScriptElement[], shortcuts = () => {}) {
+    const group = document.createElement("div");
+    const pages = document.createElement("div");
+    const mount = document.createElement("div");
+    pages.append(mount);
+    document.body.append(group, pages);
+    const view = new EditorView(mount, {
+      state: stateOf(elements),
+      plugins: [elementPicker(group, shortcuts)],
+    });
+    onTestFinished(() => view.destroy());
+    view.focus();
+    const trigger = group.querySelector("button") as HTMLButtonElement;
+    const menu = document.getElementById("element-menu") as HTMLElement;
+    const row = (name: string) =>
+      [...menu.querySelectorAll("button")].find(
+        (each) => each.querySelector(".fold-label")?.textContent === name,
+      ) as HTMLButtonElement;
+    return { view, trigger, menu, row };
+  }
+
+  const EXCHANGE = [cue("MARA"), dialogue("Go."), cue("ROWE"), dialogue("No.")];
+
+  it.each([
+    ["Scene Heading", heading("|")],
+    ["Action", action("|")],
+    ["Character", cue("|")],
+    ["Parenthetical", paren("(|)")],
+    ["Dialogue", dialogue("|")],
+    ["Transition", transition("|")],
+    ["Shot", shot("|")],
+    ["General", general("|")],
+  ])("opens the picker at %s, changing neither the script nor its history", (name, blank) => {
+    const { view, trigger, menu, row } = writingIn([action("Rain."), blank]);
+    const before = view.state;
+    expect(pressKey(ENTER).defaultPrevented).toBe(true);
+    expect(menu.hidden).toBe(false);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(row(name));
+    expect(row(name).getAttribute("aria-checked")).toBe("true");
+    expect(view.state).toBe(before);
+  });
+
+  it("opens it in a new draft's only element", () => {
+    const { menu } = writingIn([heading("|")]);
+    pressKey(ENTER);
+    expect(menu.hidden).toBe(false);
+  });
+
+  it.each([
+    ["by keyboard", (row: HTMLButtonElement) => pressOnAButton(row, "Enter")],
+    [
+      "by pointer",
+      (row: HTMLButtonElement) =>
+        row.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })),
+    ],
+  ])("changes the element chosen %s in one undoable step, back at the caret", (_, choose) => {
+    const { view, menu, row } = writingIn([action("Rain."), action("|")]);
+    pressKey(ENTER);
+    choose(row("Shot"));
+    expect(menu.hidden).toBe(true);
+    expect(show(view.state)).toEqual([action("Rain."), shot("|")]);
+    expect(document.activeElement).toBe(view.dom);
+    expect(undoDepth(view.state)).toBe(1);
+  });
+
+  it("changes nothing when the checked type is chosen again", () => {
+    const { view, row } = writingIn([action("|")]);
+    const { doc } = view.state;
+    pressKey(ENTER);
+    pressOnAButton(row("Action"), "Enter");
+    expect(view.state.doc).toBe(doc);
+    expect(undoDepth(view.state)).toBe(0);
+    expect(document.activeElement).toBe(view.dom);
+  });
+
+  it.each([
+    ["Escape", () => pressEscape()],
+    ["Tab", () => pressKey(TAB)],
+    ["Shift+Tab", () => pressKey(SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT)],
+  ])("%s gives the script focus again without a change", (_, leave) => {
+    const { view, menu } = writingIn([action("Rain."), action("|")]);
+    const before = view.state;
+    pressKey(ENTER);
+    expect(leave().defaultPrevented).toBe(true);
+    expect(menu.hidden).toBe(true);
+    expect(document.activeElement).toBe(view.dom);
+    expect(view.state).toBe(before);
+  });
+
+  it("gives the script focus when the window resizes or the picker's button is clicked", () => {
+    const { view, trigger, menu } = writingIn([action("|")]);
+    for (const close of [
+      () => window.dispatchEvent(new Event("resize")),
+      () => trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })),
+    ]) {
+      pressKey(ENTER, view.dom);
+      expect(menu.hidden).toBe(false);
+      close();
+      expect(menu.hidden).toBe(true);
+      expect(document.activeElement).toBe(view.dom);
+    }
+  });
+
+  it("opens the keyboard shortcuts from the script, to give focus back there", () => {
+    const focusedAsTheyOpen: (Element | null)[] = [];
+    const { view, row } = writingIn([action("|")], () =>
+      focusedAsTheyOpen.push(document.activeElement),
+    );
+    pressKey(ENTER);
+    row("Keyboard shortcuts").click();
+    expect(focusedAsTheyOpen).toEqual([view.dom]);
+  });
+
+  it("leaves a menu opened next from its own button to give focus back there", () => {
+    const { trigger } = writingIn([action("|")]);
+    pressKey(ENTER);
+    pressEscape();
+    pressOnAButton(trigger, "Enter");
+    pressEscape();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("neither opens the picker nor chooses in it while held", () => {
+    const { view, menu } = writingIn([action("Rain.|")]);
+    pressKey(ENTER);
+    expect(show(view.state)).toEqual([action("Rain."), action("|")]);
+    pressKey(HELD_ENTER);
+    expect(show(view.state)).toEqual([action("Rain."), action("|")]);
+    expect(menu.hidden).toBe(true);
+    pressKey(ENTER);
+    expect(menu.hidden).toBe(false);
+    expect(pressKey(HELD_ENTER).defaultPrevented).toBe(true);
+    expect(menu.hidden).toBe(false);
+  });
+
+  it("accepts an open suggestion instead, though not the one that opened as the same press chose", () => {
+    const { view, menu, row } = writingIn([...EXCHANGE, action("|")]);
+    pressKey(ENTER);
+    pressOnAButton(row("Character"), "Enter");
+    expect(popupOf(view.state)?.options.map(({ text }) => text)).toEqual(["MARA", "ROWE"]);
+    expect(pressKey(HELD_ENTER).defaultPrevented).toBe(true);
+    expect(show(view.state)).toEqual([...EXCHANGE, cue("|")]);
+    pressKey(ENTER);
+    expect(show(view.state)).toEqual([...EXCHANGE, cue("MARA"), dialogue("|")]);
+    expect(menu.hidden).toBe(true);
+  });
+
+  it("does nothing with Shift", () => {
+    const { view, menu } = writingIn([action("|")]);
+    const before = view.state;
+    pressKey({ ...ENTER, shiftKey: true });
+    expect(menu.hidden).toBe(true);
+    expect(view.state).toBe(before);
+  });
+
+  it.each([
+    ["after text", [action("Rain.|")], [action("Rain."), action("|")]],
+    ["before text", [action("|Rain.")], [action(""), action("|Rain.")]],
+  ])("still adds an element %s", (_, before, after) => {
+    const { view, menu } = writingIn(before);
+    pressKey(ENTER);
+    expect(show(view.state)).toEqual(after);
+    expect(menu.hidden).toBe(true);
   });
 });
 

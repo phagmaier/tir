@@ -4,8 +4,8 @@ From a review of Tir at `49ff6e7` on 27 December 2026. The writer accepted every
 
 ## Status
 
-- Next: T273
-- Last done: T272
+- Next: M36-review
+- Last done: T273
 - Last review: M35 through `f204be0`; fixes in `49ff6e7`
 
 ## Working through the list
@@ -21,12 +21,7 @@ Pixel figures below were measured at 1440 × 900, 100% zoom, Standard text, in W
 
 ## M36 — Fix two bugs and speed up typing
 
-Spec: [Typing without interruption](brief.md#typing-without-interruption), [Scenes pane](brief.md#scenes-pane).
-
-- [ ] T273 — Open the element picker from an empty element
-  - Spec: Enter on an empty element, [elements and keys](brief.md#elements-and-keys). Files: `src/ui/{commands,toolbar,fold-menu,shortcuts}.ts`; `commands`, `toolbar`, `editor`, `shortcuts` tests.
-  - Now: three presses of Enter at the end of a script took the formatting count from 13 to 16.
-  - Done when: Enter on a blank element of each type, and on `()`, opens the picker without changing the script or its undo history. Choosing by keyboard and pointer changes the type and returns focus to the caret; Escape changes nothing. Check a held Enter, Shift+Enter, Focus mode where the status bar is hidden, a 390 px window, an open suggestion list, a new empty draft and Enter relayed from a bar button.
+Spec: [elements and keys](brief.md#elements-and-keys), [autocomplete](brief.md#autocomplete), [look](brief.md#look).
 
 - [ ] M36-review — Check Enter, Tab and suggestions together
   - Range: `49ff6e7` through T273. T268 to T273 share the same keys, popup and scroll path. Cover Large text and Focus mode as well as Standard. Type a two-page exchange with no pointer, near the foot of the window: check that the list, picker, caret, scroll and formatting marks never fight, that each step undoes singly, and that Compose and dead keys still work. Check that typing in a long draft reads only the current scene.
