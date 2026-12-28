@@ -348,10 +348,6 @@ When a private repository holds work the library lacks, offer **Review backup…
 
 Cancel, refusal, download failure or an unsafe destination leaves the original library active. A later open can clean up an interrupted download once Git has stopped and Tir can prove it has not changed; see [retained downloads](#known-limits-and-verification-gaps). An empty remote or one whose branch tips the library already holds can connect for backup without replacing the library.
 
-## Planned changes
-
-All of it has shipped; the [review](TASKS.md) remains.
-
 ## Known limits and verification gaps
 
 - **Caret after a type change:** If the caret was due to blink off at the very moment its element changes type, it stays off for that blink, about 0.6 s, then shows at the new margin. [WebKitGTK gives a page no way to restart the blink](findings.md#caret-paint-and-blinking).
