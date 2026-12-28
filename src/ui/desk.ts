@@ -838,7 +838,10 @@ export class Desk {
         this.zoomMenu.close();
         this.side.enteredFocusMode();
         const active = document.activeElement;
-        if (this.barsInF6Order.some((bar) => bar.contains(active))) this.side.focusScript();
+        const onAHiddenMark = !!active?.matches(".finding-mark");
+        if (onAHiddenMark || this.barsInF6Order.some((bar) => bar.contains(active))) {
+          this.side.focusScript();
+        }
       } else if (this.overlayOpen) {
         this.side.focusScript();
       }

@@ -12,6 +12,7 @@ import {
   learnedWords,
   type WritersDictionary,
 } from "./known-words.ts";
+import { landOnMisspelling } from "./landing.ts";
 import { errorMessage } from "./messages.ts";
 import type { Checker } from "./spell-checker.ts";
 import {
@@ -243,9 +244,8 @@ export function spellCheck({
       const open = (from: number, to: number) => {
         const request = ++suggestion;
         const { doc } = view.state;
-        view.dispatch(
-          view.state.tr.setSelection(TextSelection.create(doc, from, to)).scrollIntoView(),
-        );
+        const selected = view.state.tr.setSelection(TextSelection.create(doc, from, to));
+        view.dispatch(landOnMisspelling(selected, { from, to }).scrollIntoView());
         const words = writers.words;
         const stillAsked = () => {
           const { selection } = view.state;

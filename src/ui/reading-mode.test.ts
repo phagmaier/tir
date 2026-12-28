@@ -25,6 +25,7 @@ import { listedProject } from "./fixtures/projects.ts";
 import { appStyles } from "./fixtures/stylesheets.ts";
 import { settled } from "./fixtures/waits.ts";
 import { formattingCheck } from "./formatting-check.ts";
+import { forgetLanding } from "./landing.ts";
 import { spotTop } from "./projection.ts";
 import { type Place, Saver, savingPlugin } from "./saving.ts";
 import { sceneSidebar } from "./sidebar.ts";
@@ -131,14 +132,17 @@ function deskOverAReadableScript(
   );
   const settingsSaved: Settings[] = [];
   const announced: string[] = [];
+  let checks = 0;
   let openFind: () => void;
   const spelling = spellCheck({
     checker: {
-      check: async (checked) =>
-        checked.map(({ text }) => {
+      check: async (checked) => {
+        checks++;
+        return checked.map(({ text }) => {
           const start = text.indexOf(MISSPELLED);
           return start < 0 ? [] : [{ start, end: start + MISSPELLED.length, text: MISSPELLED }];
-        }),
+        });
+      },
       suggest: async () => ["Rain"],
     },
     dictionary: { read: async () => [], add: async () => {} },
@@ -226,7 +230,7 @@ function deskOverAReadableScript(
       focusScript: () => {
         if (!view.isDestroyed) view.focus();
       },
-      enteredFocusMode: () => {},
+      enteredFocusMode: () => forgetLanding(view),
       find: () => {
         if (!view.isDestroyed) openFind();
       },
@@ -265,6 +269,7 @@ function deskOverAReadableScript(
     written,
     settingsSaved,
     announced,
+    checks: () => checks,
     select,
     read,
     routes,
@@ -787,6 +792,82 @@ describe.each(["width", "page"] as const)("resizing under Fit %s", (fit) => {
     expect(m.paragraphs()).toEqual(breaks);
     expect(sheets.innerHTML).toBe(printed);
     desk.set({ fit: null });
+  });
+});
+
+describe("the writing aids in Focus mode (brief, Look)", () => {
+  const styles = appStyles("script.css");
+  const aids = () => ({
+    misspellings: [...document.querySelectorAll(".script-editor .misspelled")]
+      .filter((squiggle) => styles.declared(squiggle, "text-decoration").length > 0)
+      .map(({ textContent }) => textContent),
+    findings: [...document.querySelectorAll(".finding-mark")].filter(
+      (mark) => styles.shown(mark) === "shown",
+    ).length,
+    breaks: [...document.querySelectorAll(".break-mark")].filter(
+      (mark) => styles.shown(mark) === "shown",
+    ).length,
+  });
+  const WRITING = { misspellings: [MISSPELLED], findings: 1, breaks: 1 };
+  const UNDISTURBED = { misspellings: [], findings: 0, breaks: 1 };
+  const F7 = { key: "F7" };
+  const F8 = { key: "F8" };
+
+  it("hide the spelling underline and the formatting mark, not the forced break's, and leaving shows the same ones without checking again", async () => {
+    const { desk, checks } = deskOverAReadableScript(DEFAULT_SETTINGS, AIDED);
+    await settled();
+    expect(aids()).toEqual(WRITING);
+    const checked = checks();
+    const drawn = () => [...document.querySelectorAll(".finding-mark, .misspelled")];
+    const marks = drawn();
+    desk.set({ focus: true });
+    expect(aids()).toEqual(UNDISTURBED);
+    desk.set({ focus: false });
+    await settled();
+    expect(aids()).toEqual(WRITING);
+    expect(checks()).toBe(checked);
+    expect(drawn()).toEqual(marks);
+  });
+
+  it("show what F7 or F8 lands on, until Focus mode is left and entered again", async () => {
+    const { desk, view } = deskOverAReadableScript({ ...DEFAULT_SETTINGS, focus: true }, AIDED);
+    await settled();
+    for (const [key, landed] of [
+      [F7, { ...UNDISTURBED, misspellings: [MISSPELLED] }],
+      [F8, { ...UNDISTURBED, findings: 1 }],
+    ] as const) {
+      pressKey(key, view.dom);
+      await settled();
+      expect(aids()).toEqual(landed);
+      desk.set({ focus: false });
+      expect(aids()).toEqual(WRITING);
+      desk.set({ focus: true });
+      expect(aids()).toEqual(UNDISTURBED);
+    }
+  });
+
+  it("return from Reading mode as they were, though the selection moved while reading", async () => {
+    const { view, read, routes, select } = deskOverAReadableScript(
+      { ...DEFAULT_SETTINGS, focus: true },
+      AIDED,
+    );
+    await settled();
+    for (const [key, landed] of [
+      [F7, { ...UNDISTURBED, misspellings: [MISSPELLED] }],
+      [F8, { ...UNDISTURBED, findings: 1 }],
+    ] as const) {
+      pressKey(key, view.dom);
+      await settled();
+      const { selection } = view.state;
+      read();
+      expect(aids()).toEqual({ misspellings: [], findings: 0, breaks: 0 });
+      select(textStart(view.state.doc, 0));
+      routes.leaveReading();
+      expect(view.state.selection.eq(selection)).toBe(true);
+      expect(aids()).toEqual(landed);
+      select(textStart(view.state.doc, 0));
+      expect(aids()).toEqual(UNDISTURBED);
+    }
   });
 });
 

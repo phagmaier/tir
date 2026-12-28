@@ -80,7 +80,7 @@ Bookmarks and notes never print, export or copy. They're saved in the draft, so 
 ### Reading
 
 - **Reading mode** (**Ctrl+Shift+R** or the open book at the top right) locks the script: you can select, copy, find and jump, the spelling and formatting marks hide, and **Page Down**, **Space**, **Page Up**, **Home** and **End** turn whole pages. **Escape** returns you to where you were writing.
-- **Focus mode** (**Ctrl+Shift+F**) hides the bars until you point at the top edge. **Ctrl+Shift+T** turns on typewriter scrolling, keeping the line you're writing in the middle of the window.
+- **Focus mode** (**Ctrl+Shift+F**) hides the bars until you point at the top edge, and the spelling and formatting marks until you leave it. **F7** and **F8** still go to the next one and show it while you're there. **Ctrl+Shift+T** turns on typewriter scrolling, keeping the line you're writing in the middle of the window.
 - The percentage at the bottom left offers **100%**, **Fit width** and **Fit page**, and under **Interface text** makes the bars, menus and panels **Large** or **Larger** without changing the page. The sun or moon at the top right switches between the light and dark themes.
 
 ## Keyboard shortcuts

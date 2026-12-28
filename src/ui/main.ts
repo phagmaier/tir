@@ -7,6 +7,7 @@ import { findBar } from "./find-bar.ts";
 import { formattingCheck } from "./formatting-check.ts";
 import { backupOpener, closer, libraryMover } from "./handover.ts";
 import { ask, call, exportPdf, onEvent, tell } from "./ipc.ts";
+import { forgetLanding } from "./landing.ts";
 import { launch, tellAtLaunch } from "./launch.ts";
 import {
   addToDictionary,
@@ -237,7 +238,10 @@ const desk = new Desk(
   {
     save: settingsFile.save,
     focusScript: () => writing.focusScript(),
-    enteredFocusMode: () => backup.panel.dismissForFocusMode(),
+    enteredFocusMode: () => {
+      backup.panel.dismissForFocusMode();
+      forgetLanding(editor.view);
+    },
     find: () => {
       writing.uncoverScript();
       openFind();

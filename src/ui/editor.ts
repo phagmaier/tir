@@ -28,6 +28,7 @@ import { entering } from "./entering.ts";
 import { find } from "./find.ts";
 import { type Jump, jumpTo, type Stop, Stops, sameStop, selectInScript } from "./jump.ts";
 import { ariaKeyShortcuts, GO_BACK, NEXT_REGION, PREVIOUS_REGION } from "./key-records.ts";
+import { type Landing, landAgain, landing, landingIn } from "./landing.ts";
 import type { PageTurn } from "./paging.ts";
 import { paper, paperProps, setBlock, takeTheSelection } from "./paper.ts";
 import {
@@ -210,6 +211,7 @@ const statePlugins = [
   entering,
   autocomplete,
   spelling,
+  landing,
   heldEnterAddsNoMore,
   keymap(screenplayKeys),
   keymap(undoKeys),
@@ -256,6 +258,7 @@ interface Applied {
 interface Reading {
   readonly selection: Selection;
   readonly marks: readonly Mark[] | null;
+  readonly landed: Landing;
   readonly place: ScriptPlace;
   readonly seen: View | undefined;
   readonly seenEdge: number;
@@ -536,6 +539,7 @@ export function mountEditor(
       const entered = {
         selection,
         marks: storedMarks,
+        landed: landingIn(view.state),
         place: currentPlace(),
         seen: seenView(),
         seenEdge: viewport.edges().top,
@@ -548,11 +552,11 @@ export function mountEditor(
     },
     stopReading() {
       if (!reading) return;
-      const { selection, marks, seen, seenEdge, from } = reading;
+      const { selection, marks, landed, seen, seenEdge, from } = reading;
       const moved = !view.state.selection.eq(selection) || !sameView(seenView(), from);
       const stop = moved ? readingStop() : undefined;
       dropReading();
-      const tr = view.state.tr.setSelection(selection);
+      const tr = landAgain(view.state.tr.setSelection(selection), landed);
       const entered = marks ? tr.setStoredMarks(marks) : tr;
       update(view, entered, view.state.applyTransaction(entered));
       if (seen) showAgain(seen, seenEdge);

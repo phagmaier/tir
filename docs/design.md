@@ -46,7 +46,7 @@ Use the Dark and Light values in [theme.css](../src/ui/theme.css) throughout the
 
 - **Accent** marks the primary action, focus, the caret, the current scene stripe and the current find match (solid accent, text on accent). With focus in the script the current match is the selection, so it shows in selection colour inside its 1 px accent ring. Reserve the filled accent button for Resume writing on Projects and the primary action of a dialog, panel, form or banner.
 - **Selected background** is for hover, pressed and current controls in the frame and sidebar, never on paper.
-- **Selection on paper** fills selected script text. **Find match** fills the other matches and adds a 2 px accent underline, so a match inside a selection still shows. A misspelling keeps its spelling underline. Underlines run through descenders, as in the PDF. Check [what WebKitGTK paints](findings.md#selection-and-input), not just computed styles.
+- **Selection on paper** fills selected script text. **Find match** fills the other matches and adds a 2 px accent underline, so a match inside a selection still shows. A misspelling keeps its spelling underline, unless Focus mode hides it. Underlines run through descenders, as in the PDF. Check [what WebKitGTK paints](findings.md#selection-and-input), not just computed styles.
 - **Suggested text** is the rest of the highlighted suggestion, drawn after the caret and not part of the script until accepted. On paper it is 4.67:1 in Dark and 4.59:1 in Light, equally legible in both and quieter than secondary text (7.3:1 and 6.8:1) and typed text (11.6:1 and 14.1:1).
 - **Advisory mark** is for marks on the page that never print: spelling underlines and the formatting margin mark. It does not appear in the bars.
 - **Secondary text** on paper draws the forced-break mark and its explanation: page furniture, not a finding, so never the advisory mark.
@@ -202,7 +202,7 @@ A page a forced break starts shows a dashed rule 0.25 in long and 1.5 px thick, 
 
 ### Writing aids
 
-Show up to five 32 px suggestion rows beside the caret, with scrolling and a short key hint. The highlighted row has the selected background and an accent stripe, and stays in view as the arrow keys move. Where the popup fits neither below nor above its line, it takes the side with more room and shows fewer rows; with less than 130 px it drops its title and key hint. Long names wrap in a narrow window. Keep proposed text out of the manuscript until accepted. A formatting finding's tooltip opens just below its line, so the flagged text and the caret stay in view.
+Show up to five 32 px suggestion rows beside the caret, with scrolling and a short key hint. The highlighted row has the selected background and an accent stripe, and stays in view as the arrow keys move. Where the popup fits neither below nor above its line, it takes the side with more room and shows fewer rows; with less than 130 px it drops its title and key hint. Long names wrap in a narrow window. Keep proposed text out of the manuscript until accepted. A formatting finding's tooltip opens just below its line, so the flagged text and the caret stay in view. In Focus mode the one mark F7, F8 or a right click landed on shows as it does outside it, with every other spelling underline and formatting mark hidden; forced-break marks stay.
 
 ### Backup panel
 

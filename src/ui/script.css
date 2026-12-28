@@ -87,11 +87,13 @@
   color: var(--hit-cur-fg);
   box-shadow: 0 0 0 1px var(--hit-ring);
 }
-html:not(.reading) .script-editor .misspelled {
+html:not(.reading) body:not(.focus) .script-editor .misspelled,
+html:not(.reading) .script-editor .misspelled.landed {
   text-decoration: underline wavy var(--spell);
   text-underline-offset: 3px;
 }
-html:not(.reading) .script-editor .misspelled::highlight(tir-find-hit) {
+html:not(.reading) body:not(.focus) .script-editor .misspelled::highlight(tir-find-hit),
+html:not(.reading) .script-editor .misspelled.landed::highlight(tir-find-hit) {
   text-decoration: underline wavy var(--spell);
 }
 .spelling-status {
@@ -155,6 +157,11 @@ html:not(.reading) .script-editor .misspelled::highlight(tir-find-hit) {
 .finding-mark:is(:hover, :focus) .finding-tip,
 .formatting-marks:not(:hover, :focus-within) .at-caret .finding-tip {
   display: block;
+}
+
+body.focus .finding-mark:not(.landed),
+body:not(.focus) .finding-mark.suppressed {
+  display: none;
 }
 
 .break-marks {

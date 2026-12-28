@@ -4,8 +4,8 @@ From a review of Tir at `49ff6e7` on 27 December 2026. The writer accepted every
 
 ## Status
 
-- Next: T279
-- Last done: T278
+- Next: M38-review
+- Last done: T279
 - Last review: M36 through `607a7e9`; fixes in the M36-review commit
 
 ## Working through the list
@@ -20,13 +20,6 @@ From a review of Tir at `49ff6e7` on 27 December 2026. The writer accepted every
 Pixel figures below were measured at 1440 × 900, 100% zoom, Standard text, in WebKitGTK on the kit's X11 display. **Terminal** means a disposable script of 108 scenes generated in the trial, with some headings long enough to wrap, varied speakers, one scene without speeches and an ending `FADE OUT.`.
 
 ## M38 — Scenes pane and quieter surfaces
-
-Spec: [Quieter surfaces](brief.md#quieter-surfaces).
-
-- [ ] T279 — Hide spelling and formatting marks in Focus mode
-  - Spec: Focus mode, [look](brief.md#look). Files: `src/ui/{script.css,formatting-check.ts,spell-check.ts}`; `formatting-check`, `spell-check`, `desk` tests.
-  - Reading mode already hides these marks. Unlike reading, Focus mode keeps the checks, corrections and jumps.
-  - Done when: entering Focus mode shows neither kind of mark in either theme, and leaving restores them without a re-check or a shift on the page. F7 and F8 show the one they land on until the caret leaves it. Right-click corrections, forced-break marks and Reading mode from Focus mode work as specified.
 
 - [ ] M38-review — Check launch and the pane, then retire the plan
   - Range: end of M36-review through T279. Give T274 the most attention: repeat its cases with a scene drag, a filter, an open picker and Focus mode in progress when changes arrive. Check that a drag and an arriving draft can't act on each other's positions.

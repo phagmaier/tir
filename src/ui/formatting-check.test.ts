@@ -9,13 +9,15 @@ import { action, cue, dialogue, heading, paren } from "../core/fixtures/scripts.
 import { type Element, newTitlePage } from "../core/model.ts";
 import { popupOf } from "./autocomplete.ts";
 import { button } from "./dom.ts";
-import { elementStart, stateOf, textStart } from "./editor-harness.ts";
+import { belowTheLastElement, elementStart, stateOf, textStart } from "./editor-harness.ts";
 import { fromDocument, schema } from "./editor-model.ts";
 import { ExportMenu } from "./export-menu.ts";
 import { findNext, replaceAll, replaceMatch, setFindQuery } from "./find.ts";
 import { pressKey } from "./fixtures/keys.ts";
 import { listedProject } from "./fixtures/projects.ts";
+import { appStyles } from "./fixtures/stylesheets.ts";
 import { formattingCheck } from "./formatting-check.ts";
+import { forgetLanding } from "./landing.ts";
 import { moveScene } from "./move-scene.ts";
 import { Projection } from "./projection.ts";
 import { newStep } from "./undo.ts";
@@ -42,6 +44,7 @@ afterEach(() => {
   for (const view of views) view.destroy();
   views = [];
   document.body.replaceChildren();
+  document.body.classList.remove("focus");
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -487,6 +490,169 @@ function startingACue(elements: readonly Element[], typed: string) {
   vi.advanceTimersByTime(150);
   return check;
 }
+
+describe("the marks in Focus mode", () => {
+  const styles = appStyles("script.css");
+
+  function inFocusMode(elements: readonly Element[]) {
+    vi.useFakeTimers();
+    const check = checking(elements);
+    document.body.classList.add("focus");
+    return {
+      ...check,
+      shown: () =>
+        [...check.layer.querySelectorAll(".finding-mark")]
+          .filter((mark) => styles.shown(mark) === "shown")
+          .map((mark) => mark.getAttribute("aria-label")),
+      checkAfterTyping: () => vi.advanceTimersByTime(150),
+    };
+  }
+
+  const SPEECH_ALONE = "This element has no character cue above it.";
+  const FLAGGED_BESIDE_EACH_OTHER = [
+    heading("|INT. LAMP ROOM - NIGHT"),
+    action("The lamp turns."),
+    dialogue("Who's there?"),
+    action("Wind."),
+    action(""),
+    dialogue("Nobody."),
+  ];
+
+  it("hide until F8 lands on one, which shows alone until the caret leaves its element", () => {
+    const check = inFocusMode(FINDINGS_ON_TWO_PAGES);
+    expect(check.explained()).toEqual([EMPTY, CUE_ALONE]);
+    expect(check.shown()).toEqual([]);
+    check.pressF8();
+    expect(check.shown()).toEqual([EMPTY]);
+    check.pressF8();
+    expect(check.shown()).toEqual([CUE_ALONE]);
+    expect(check.explainedAtCaret()).toBe(CUE_ALONE);
+    check.caretIn(4, 3);
+    expect(check.shown()).toEqual([CUE_ALONE]);
+    check.caretIn(5);
+    expect(check.shown()).toEqual([]);
+    check.caretIn(4);
+    expect(check.shown()).toEqual([]);
+  });
+
+  it("show the one that the count and the PDF options land on too", () => {
+    const check = inFocusMode(FINDINGS_ON_TWO_PAGES);
+    check.counter.click();
+    expect(check.shown()).toEqual([EMPTY]);
+    check.goTo(4);
+    expect(check.shown()).toEqual([CUE_ALONE]);
+  });
+
+  it("keep the landed one shown while typing there leaves its finding, and through an edit above", () => {
+    const check = inFocusMode(FLAGGED_BESIDE_EACH_OTHER);
+    check.pressF8();
+    check.typeIn("Well. ");
+    expect(check.shown()).toEqual([SPEECH_ALONE]);
+    check.checkAfterTyping();
+    expect(check.shown()).toEqual([SPEECH_ALONE]);
+    check.view.dispatch(check.view.state.tr.insert(0, schema.nodes.element.create()));
+    check.checkAfterTyping();
+    expect(check.elementAtCaret()).toBe(3);
+    expect(check.shown()).toEqual([SPEECH_ALONE]);
+  });
+
+  it("hide the landed one at once when Enter takes the caret out of it", () => {
+    const check = inFocusMode(FLAGGED_BESIDE_EACH_OTHER);
+    check.pressF8();
+    check.caretIn(2, 12);
+    check.press("Enter");
+    expect(check.elementAtCaret()).toBe(3);
+    expect(check.shown()).toEqual([]);
+    check.checkAfterTyping();
+    expect(check.shown()).toEqual([]);
+  });
+
+  it("keep the landed one shown when a double click below the last element brings the caret back into it", () => {
+    const check = inFocusMode(FINDINGS_ON_TWO_PAGES.slice(0, 5));
+    check.pressF8();
+    check.pressF8();
+    const { state, dispatch } = check.view;
+    dispatch(state.tr.setSelection(belowTheLastElement(state.doc)));
+    expect(check.elementAtCaret()).toBe(4);
+    expect(check.shown()).toEqual([CUE_ALONE]);
+  });
+
+  it("don't pass from a landed element that is deleted to the flagged one after it", () => {
+    const check = inFocusMode(FLAGGED_BESIDE_EACH_OTHER);
+    check.caretIn(3);
+    check.pressF8();
+    expect(check.shown()).toEqual([EMPTY]);
+    const { doc, tr } = check.view.state;
+    const blank = elementStart(doc, 4);
+    const without = tr.delete(blank, blank + 2);
+    check.view.dispatch(without.setSelection(TextSelection.create(without.doc, blank + 1)));
+    check.checkAfterTyping();
+    expect(check.texts().at(-1)).toBe("dialogue: Nobody.");
+    expect(check.elementAtCaret()).toBe(4);
+    expect(check.explainedAtCaret()).toBe(SPEECH_ALONE);
+    expect(check.shown()).toEqual([]);
+  });
+
+  it("stay hidden for a finding that typing makes", () => {
+    const check = inFocusMode(NO_FINDINGS);
+    check.caretIn(3, 3);
+    check.press("Enter");
+    check.view.dispatch(
+      newStep(
+        check.view.state.tr.setNodeAttribute(
+          elementStart(check.view.state.doc, 4),
+          "type",
+          "dialogue",
+        ),
+      ),
+    );
+    check.caretIn(0);
+    check.checkAfterTyping();
+    expect(check.explained()).toEqual([EMPTY]);
+    expect(check.shown()).toEqual([]);
+  });
+
+  it("show an empty scene's finding where F8 lands on it, until the writer edits, and never outside Focus mode", () => {
+    const NOTHING_UNDER = "This scene has nothing under its heading.";
+    const check = inFocusMode([
+      heading("|INT. LAMP ROOM - NIGHT"),
+      action("The lamp turns."),
+      heading("EXT. CLIFF - DAY"),
+      heading("EXT. SHORE - DAY"),
+      action("Wind."),
+    ]);
+    check.pressF8();
+    expect(check.elementAtCaret()).toBe(2);
+    expect(check.shown()).toEqual([NOTHING_UNDER]);
+    expect(check.explainedAtCaret()).toBe(NOTHING_UNDER);
+    expect(check.counter.hidden).toBe(true);
+    document.body.classList.remove("focus");
+    expect(check.shown()).toEqual([]);
+    document.body.classList.add("focus");
+    check.caretIn(0);
+    expect(check.shown()).toEqual([]);
+    expect(check.count()).toBe("1");
+    document.body.classList.remove("focus");
+    expect(check.shown()).toEqual([NOTHING_UNDER]);
+    document.body.classList.add("focus");
+    check.pressF8();
+    expect(check.shown()).toEqual([NOTHING_UNDER]);
+    check.typeIn("NEW ");
+    check.checkAfterTyping();
+    expect(check.elementAtCaret()).toBe(2);
+    expect(check.shown()).toEqual([]);
+  });
+
+  it("hide the landed one again on entering Focus mode with the caret still there", () => {
+    const check = inFocusMode(FINDINGS_ON_TWO_PAGES);
+    check.pressF8();
+    forgetLanding(check.view);
+    expect(check.elementAtCaret()).toBe(2);
+    expect(check.shown()).toEqual([]);
+    document.body.classList.remove("focus");
+    expect(check.shown()).toEqual([EMPTY, CUE_ALONE]);
+  });
+});
 
 describe("a cue or scene heading still being entered", () => {
   it("has no mark, count or explanation for its missing dialogue while the name is suggested and chosen", () => {

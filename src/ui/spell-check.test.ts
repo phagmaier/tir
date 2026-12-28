@@ -10,6 +10,8 @@ import { schema } from "./editor-model.ts";
 import { pressKey } from "./fixtures/keys.ts";
 import { inLaidOutFrames, laidOutFrame, press } from "./fixtures/popups.ts";
 import { readNoSelectionBack } from "./fixtures/selection.ts";
+import { appStyles } from "./fixtures/stylesheets.ts";
+import { forgetLanding } from "./landing.ts";
 import { SPELL_CHECK_DELAY_MS, spellCheck } from "./spell-check.ts";
 import type { Checker } from "./spell-checker.ts";
 import { spellingMenu } from "./spelling.ts";
@@ -645,6 +647,122 @@ describe("a right click", () => {
     ).toBe(false);
     await pass();
     expect(check.menu()).toBeNull();
+  });
+});
+
+describe("the underlines in Focus mode", () => {
+  const SCRIPT = [action("|Teh tide is wrnog, and teh rest.")];
+  const styles = appStyles("script.css");
+
+  afterEach(() => document.body.classList.remove("focus"));
+
+  async function inFocusMode(elements: readonly Element[]) {
+    const check = checking(elements);
+    check.view.setProps({ attributes: { class: "script-editor" } });
+    document.body.classList.add("focus");
+    await pass();
+    return Object.assign(check, {
+      underlined: () =>
+        [...check.view.dom.querySelectorAll(".misspelled")]
+          .filter((squiggle) => styles.declared(squiggle, "text-decoration").length > 0)
+          .map((squiggle) => squiggle.textContent),
+      async land() {
+        check.pressF7();
+        await pass();
+      },
+    });
+  }
+
+  it("hide until F7 lands on one, which shows alone until the caret leaves the word", async () => {
+    const check = await inFocusMode(SCRIPT);
+    expect(check.squiggled()).toEqual(["Teh", "wrnog", "teh"]);
+    expect(check.underlined()).toEqual([]);
+    await check.land();
+    expect(check.underlined()).toEqual(["Teh"]);
+    await check.land();
+    expect(check.underlined()).toEqual(["wrnog"]);
+    pressKey({ key: "Escape" }, check.view.dom);
+    expect(check.menu()).toBeNull();
+    for (const offset of [5, 0, 2]) {
+      check.caretIn("wrnog", offset);
+      expect(check.underlined()).toEqual(["wrnog"]);
+    }
+    check.caretIn("wrnog", 6);
+    expect(check.underlined()).toEqual([]);
+    check.caretIn("wrnog", 2);
+    expect(check.underlined()).toEqual([]);
+    expect(check.squiggled()).toEqual(["Teh", "wrnog", "teh"]);
+  });
+
+  it("show the word a right click offers corrections for, though it was hidden", async () => {
+    const check = await inFocusMode(SCRIPT);
+    check.rightClick(check.squiggleOf("wrnog"), posOf(check.view.state, "wrnog", 2));
+    await pass();
+    expect(check.menu()?.options).toEqual(["wrong"]);
+    expect(check.underlined()).toEqual(["wrnog"]);
+  });
+
+  it("show the word the caret ends, which has no underline before F7", async () => {
+    const check = await inFocusMode([action("The | tide.")]);
+    check.type("teh");
+    await pass(SPELL_CHECK_DELAY_MS);
+    expect(check.squiggled()).toEqual([]);
+    await check.land();
+    expect(check.underlined()).toEqual(["teh"]);
+  });
+
+  it("keep the landed word shown through an edit elsewhere, and hide it for an edit in it", async () => {
+    const check = await inFocusMode(SCRIPT);
+    await check.land();
+    await check.land();
+    check.view.dispatch(check.view.state.tr.insertText("So. ", 1));
+    await pass(SPELL_CHECK_DELAY_MS);
+    expect(show(check.view.state)).toEqual([action("So. Teh tide is {wrnog}, and teh rest.")]);
+    expect(check.underlined()).toEqual(["wrnog"]);
+    check.caretIn("wrnog", 5);
+    check.type("teh");
+    expect(check.underlined()).toEqual([]);
+    check.view.dispatch(
+      check.view.state.tr.delete(
+        posOf(check.view.state, "wrnog", 5),
+        posOf(check.view.state, "wrnog", 8),
+      ),
+    );
+    await pass(SPELL_CHECK_DELAY_MS);
+    check.caretIn("wrnog", 2);
+    await pass();
+    expect(check.squiggled()).toContain("wrnog");
+    expect(check.underlined()).toEqual([]);
+  });
+
+  it("hide the landed word once an edit inside it leaves another misspelling", async () => {
+    const check = await inFocusMode([action("|Halcyn’s tide.")]);
+    await check.land();
+    expect(check.underlined()).toEqual(["Halcyn’s"]);
+    const possessive = posOf(check.view.state, "’s");
+    check.caretIn("Halcyn", 3);
+    check.view.dispatch(check.view.state.tr.delete(possessive, possessive + 2));
+    await pass(SPELL_CHECK_DELAY_MS);
+    expect(check.squiggled()).toEqual(["Halcyn"]);
+    expect(check.underlined()).toEqual([]);
+  });
+
+  it("stay hidden for a word typed wrongly", async () => {
+    const check = await inFocusMode([action("The tide.|")]);
+    check.type(" teh rest");
+    await pass(SPELL_CHECK_DELAY_MS);
+    expect(check.squiggled()).toEqual(["teh"]);
+    expect(check.underlined()).toEqual([]);
+  });
+
+  it("hide the landed word again on entering Focus mode with it still selected", async () => {
+    const check = await inFocusMode(SCRIPT);
+    await check.land();
+    forgetLanding(check.view);
+    expect(show(check.view.state)).toEqual([action("{Teh} tide is wrnog, and teh rest.")]);
+    expect(check.underlined()).toEqual([]);
+    document.body.classList.remove("focus");
+    expect(check.underlined()).toEqual(["Teh", "wrnog", "teh"]);
   });
 });
 
