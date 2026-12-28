@@ -119,7 +119,7 @@ Check the DOM selection and `document.activeElement` as well as ProseMirror stat
 
 - ProseMirror's double-click `getWordAt` can leave a collapsed depth-0 `TextSelection` outside text. Between elements WebKitGTK aimed `beforeinput` at the **next** element's start; below the last, at that element's end. With [normalisation](../src/ui/selection-reach.ts) only the root transaction holds the gap, and the DOM and later keys see [the preceding element's end](../src/ui/editor.test.ts).
 - Shift+click, Shift+arrows and Shift+double-click move a gap endpoint into text via `TextSelection.between`; only code produces a range ending at a gap. Replacing the span from a text end to the following gap started a new element. Whole-script Select All gives a depth-0 `AllSelection`.
-- A zero-width space selected alone paints no highlight. In a one-row Title textarea, `setSelectionRange` on the second line leaves `scrollTop` at 0; focus **after** setting the range, blurring an already focused field first. See [title page](../src/ui/title-page.ts).
+- A zero-width space selected alone paints no highlight. In a one-row Title textarea, `setSelectionRange` on the second line leaves `scrollTop` at 0; focus **after** setting the range, blurring an already focused field first. A private note's five rows and a long Go to number behave the same. See [title page](../src/ui/title-page.ts) and [field history](../src/ui/field-history.ts).
 
 #### Keyboard focus
 

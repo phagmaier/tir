@@ -27,13 +27,35 @@ interface Step {
 const HISTORY_LIMIT = 100;
 const TYPING_PAUSE_MS = 500;
 
+type Run = "typing" | "deleting backward" | "deleting forward";
+
+const RUNS: ReadonlyMap<string, Run> = new Map([
+  ["insertText", "typing"],
+  ["insertLineBreak", "typing"],
+  ["deleteContentBackward", "deleting backward"],
+  ["deleteWordBackward", "deleting backward"],
+  ["deleteContentForward", "deleting forward"],
+  ["deleteWordForward", "deleting forward"],
+]);
+
+function revealSelection(field: Field): void {
+  const overflows =
+    field.scrollHeight > field.clientHeight || field.scrollWidth > field.clientWidth;
+  if (!overflows || document.activeElement !== field) return;
+  const hideFromListeners = (event: Event) => event.stopImmediatePropagation();
+  field.addEventListener("blur", hideFromListeners, true);
+  field.blur();
+  field.removeEventListener("blur", hideFromListeners, true);
+  field.focus();
+}
+
 export function fieldHistory(field: Field) {
   const past: Step[] = [];
   const future: Step[] = [];
   let before = snapshot(field);
   let composition: Snapshot | null = null;
   let drag: Snapshot | null = null;
-  let grouping = "";
+  let run: Run | undefined;
   let lastEdit = 0;
 
   function record(from: Snapshot, inputType: string) {
@@ -42,10 +64,11 @@ export function fieldHistory(field: Field) {
     if (from.value === after.value) return;
     const now = performance.now();
     const last = past.at(-1);
+    const continuing = RUNS.get(inputType);
     if (
       last &&
-      grouping &&
-      grouping === inputType &&
+      run &&
+      run === continuing &&
       now - lastEdit < TYPING_PAUSE_MS &&
       from.start === from.end &&
       from.start === last.after.end
@@ -62,12 +85,7 @@ export function fieldHistory(field: Field) {
       }
     }
     future.length = 0;
-    grouping =
-      inputType === "insertText" ||
-      inputType === "deleteContentBackward" ||
-      inputType === "deleteContentForward"
-        ? inputType
-        : "";
+    run = continuing;
     lastEdit = now;
   }
 
@@ -85,11 +103,11 @@ export function fieldHistory(field: Field) {
   events.addEventListener("compositionstart", () => {
     finishComposition();
     composition = snapshot(field);
-    grouping = "";
+    run = undefined;
   });
   events.addEventListener("blur", () => {
     finishComposition();
-    grouping = "";
+    run = undefined;
   });
   events.addEventListener("dragstart", () => {
     drag = snapshot(field);
@@ -123,10 +141,11 @@ export function fieldHistory(field: Field) {
     const step = (undo ? past : future).pop();
     if (!step) return;
     (undo ? future : past).push(step);
-    grouping = "";
+    run = undefined;
     before = undo ? step.before : step.after;
     field.value = before.value;
     field.setSelectionRange(before.start, before.end, before.direction);
+    revealSelection(field);
     notify(undo ? "historyUndo" : "historyRedo");
   });
 
@@ -136,7 +155,7 @@ export function fieldHistory(field: Field) {
       before = snapshot(field);
       composition = null;
       drag = null;
-      grouping = "";
+      run = undefined;
       past.length = future.length = 0;
     },
     replace(value: string) {
@@ -144,6 +163,7 @@ export function fieldHistory(field: Field) {
       before = snapshot(field);
       field.value = value;
       field.setSelectionRange(value.length, value.length);
+      revealSelection(field);
       notify("insertReplacementText");
     },
   };

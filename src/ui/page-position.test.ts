@@ -456,8 +456,10 @@ describe("Go to scene", () => {
     field.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText" }));
     field.value = "99";
     field.dispatchEvent(new InputEvent("input", { inputType: "insertText" }));
+    vi.spyOn(field, "scrollWidth", "get").mockReturnValue(field.clientWidth + 1);
     pressKey({ key: "z", ctrlKey: true });
     expect([field.value, field.selectionStart, field.selectionEnd]).toEqual([selected, 0, 1]);
+    expect(position.form.hidden).toBe(false);
     position.press("Escape");
     position.open();
     pressKey({ key: "y", ctrlKey: true });

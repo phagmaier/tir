@@ -117,7 +117,7 @@ export async function close(): Promise<string> {
   if (!exited) {
     return stopUnclosed(
       crashed.length > 0
-        ? `crashed as it closed and was still writing its core dump, ${dumps}`
+        ? `crashed as it closed, see ${dumps}, and did not finish exiting`
         : `did not exit within ${SAVE_AND_EXIT_MS / 1000} s of closing its window`,
     );
   }

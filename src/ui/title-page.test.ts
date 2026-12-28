@@ -510,6 +510,53 @@ describe("undo in title fields", () => {
     expect([title.value, title.selectionStart, title.selectionEnd]).toEqual([" tideLow", 5, 8]);
   });
 
+  it("joins lines typed without a pause, and words and letters deleted the same way", () => {
+    shown.trigger.click();
+    const title = field("title");
+    edit("Salt");
+    edit("Salt\n", "insertLineBreak");
+    edit("Salt\nLine");
+    edit("Salt\nLin", "deleteContentBackward");
+    edit("Salt\n", "deleteWordBackward");
+    undo();
+    expect(title.value).toBe("Salt\nLine");
+    undo();
+    expect(title.value).toBe("");
+    redo();
+    redo();
+    expect(title.value).toBe("Salt\n");
+  });
+
+  it("ends a Compose sequence cut short by leaving the field as one step", () => {
+    shown.trigger.click();
+    const title = field("title");
+    edit("Rue");
+    title.dispatchEvent(new Event("compositionstart"));
+    edit("Rue·", "insertCompositionText");
+    edit('Rue"', "insertCompositionText");
+    field("contact").focus();
+    title.focus();
+    undo();
+    expect(title.value).toBe("Rue");
+    undo();
+    expect(title.value).toBe("");
+  });
+
+  it("focuses a field too small for its text again after moving the selection, which makes WebKit scroll to it", () => {
+    shown.trigger.click();
+    const title = field("title");
+    edit("Salt\nLine", "insertFromPaste");
+    title.setSelectionRange(0, 0);
+    vi.spyOn(title, "scrollHeight", "get").mockReturnValue(40);
+    vi.spyOn(title, "clientHeight", "get").mockReturnValue(20);
+    const carets: number[] = [];
+    title.addEventListener("focus", () => carets.push(title.selectionStart));
+    undo();
+    redo();
+    expect(carets).toEqual([0, 9]);
+    expect(document.activeElement).toBe(title);
+  });
+
   it("drops the oldest edit when the field's history fills up", () => {
     shown.trigger.click();
     for (let i = 1; i <= 101; i++) edit(String(i), "insertFromPaste");
