@@ -250,9 +250,9 @@ export class VersionPreview {
     const draft = draftName(place.project.info, place.file) ?? place.file;
     const form = el("form", "version-restore");
     const row = el("div", "version-restore-field");
-    const field = newDraftNameInput(RESTORE_NOTE_ID);
     const taken = new Set(place.project.info.drafts.map((each) => each.name));
-    field.value = restoredName(draft, version.date, new Date(), taken);
+    const suggested = restoredName(draft, version.date, new Date(), taken);
+    const field = newDraftNameInput(RESTORE_NOTE_ID, suggested);
     const cancel = button("btn quiet", "Cancel");
     cancel.addEventListener("click", () => {
       this.closeStep(null);

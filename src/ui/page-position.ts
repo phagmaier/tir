@@ -2,6 +2,7 @@ import { keydownHandler } from "prosemirror-keymap";
 import { Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { button, el, icon, keepFocusInTheScript, markAvailable } from "./dom.ts";
+import { fieldHistory } from "./field-history.ts";
 import type { Jump } from "./jump.ts";
 import { ariaKeyShortcuts, GO_TO_PAGE, GO_TO_SCENE, withKeys } from "./key-records.ts";
 import { PITCH_PX, type Projection } from "./projection.ts";
@@ -41,6 +42,7 @@ export function pagePosition(
   const form = el("span", "pg editing");
   form.hidden = true;
   const field = el("input", "pg-field");
+  const history = fieldHistory(field);
   field.inputMode = "numeric";
   field.autocomplete = "off";
   field.spellcheck = false;
@@ -104,7 +106,7 @@ export function pagePosition(
     field.setAttribute("aria-label", (forScene ? GO_TO_SCENE : GO_TO_PAGE).name);
     position.hidden = true;
     form.hidden = false;
-    field.value = current > 0 ? String(current) : "";
+    history.reset(current > 0 ? String(current) : "");
     field.focus();
     field.select();
   };

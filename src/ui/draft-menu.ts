@@ -534,9 +534,8 @@ export class DraftMenu {
   private askRename(active: string): void {
     this.dismiss();
     const field = el("div", "field");
-    const input = nameInput();
+    const input = nameInput(active);
     input.id = "draft-rename-name";
-    input.value = active;
     const name = el("label", "", "Name");
     name.htmlFor = input.id;
     field.append(name, input);

@@ -1,7 +1,10 @@
 import { el } from "./dom.ts";
+import { fieldHistory } from "./field-history.ts";
 
-export function nameInput(): HTMLInputElement {
+export function nameInput(value: string): HTMLInputElement {
   const dom = el("input");
+  dom.value = value;
+  fieldHistory(dom);
   dom.required = true;
   dom.autocomplete = "off";
   dom.spellcheck = false;
@@ -9,8 +12,8 @@ export function nameInput(): HTMLInputElement {
   return dom;
 }
 
-export function newDraftNameInput(describedBy: string): HTMLInputElement {
-  const input = nameInput();
+export function newDraftNameInput(describedBy: string, value = ""): HTMLInputElement {
+  const input = nameInput(value);
   input.placeholder = "New draft’s name";
   input.setAttribute("aria-label", "Name for the new draft");
   input.setAttribute("aria-describedby", describedBy);

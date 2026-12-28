@@ -12,6 +12,7 @@ import {
 } from "./backup.ts";
 import { Dialog } from "./dialog.ts";
 import { button, el, icon } from "./dom.ts";
+import { fieldHistory } from "./field-history.ts";
 import { LibraryMoveDialog, type LibraryPlace } from "./library-move-dialog.ts";
 import { errorMessage, SHOW_IN_FOLDER } from "./messages.ts";
 import { Popover, placeWithinWindow } from "./popover.ts";
@@ -76,6 +77,7 @@ export class BackupPanel {
   private readonly dialog: Dialog;
   private readonly mover: LibraryMoveDialog;
   private readonly address = el("input");
+  private readonly addressHistory = fieldHistory(this.address);
   private readonly result = el("div", "connect-result");
   private readonly go: HTMLButtonElement;
   private readonly cancel: HTMLButtonElement;
@@ -322,7 +324,7 @@ export class BackupPanel {
   }
 
   private openConnect(): void {
-    this.address.value = "";
+    this.addressHistory.reset("");
     this.unconnect();
     this.dialog.showModal(this.address);
   }

@@ -3,6 +3,7 @@ import { type RenameRefusal, renaming, type SpeakerName } from "../core/dialogue
 import { Dialog } from "./dialog.ts";
 import { el, note } from "./dom.ts";
 import { fromDocument } from "./editor-model.ts";
+import { fieldHistory } from "./field-history.ts";
 import { renameCues } from "./find.ts";
 import type { Toast } from "./toast.ts";
 
@@ -50,6 +51,7 @@ export function renameCharacterDialog(
   input.id = NAME_ID;
   input.type = "text";
   input.value = character.name;
+  fieldHistory(input);
   input.spellcheck = false;
   input.autocomplete = "off";
   input.setAttribute("aria-describedby", PROBLEM_ID);

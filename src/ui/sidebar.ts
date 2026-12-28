@@ -10,6 +10,7 @@ import { DialogueReview } from "./dialogue-review.ts";
 import { afterNextPaint, button, el, filterField, icon } from "./dom.ts";
 import { isReading } from "./editor.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
+import { fieldHistory } from "./field-history.ts";
 import { newId } from "./ids.ts";
 import type { Jump } from "./jump.ts";
 import {
@@ -97,6 +98,7 @@ class SceneList {
   private readonly review: DialogueReview;
   readonly bookmarks: BookmarkList;
   private readonly filter = filterField("scenes-filter", FILTER_SCENES);
+  private readonly filterHistory = fieldHistory(this.filter.field);
   private readonly none = el("p", "scenes-none", "No matching scenes");
   private readonly list = el("ol", "scenes");
   private readonly rows: Row[] = [];
@@ -258,8 +260,7 @@ class SceneList {
   };
 
   private clearFilter(): void {
-    this.filter.field.value = "";
-    this.filterBy("");
+    this.filterHistory.replace("");
   }
 
   private filterBy(text: string): void {

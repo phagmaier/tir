@@ -394,6 +394,28 @@ describe("the screen's Esc and dialogs", () => {
     expect(asked).toEqual([["create", "Untitled Screenplay", "Night"]]);
   });
 
+  it("undoes the project title independently of the draft name and creates what is shown", async () => {
+    const { asked, dialog } = await shown();
+    button(document, "New project").click();
+    const title = dialog.querySelector("#dialog-field-0") as HTMLInputElement;
+    const draft = dialog.querySelector("#dialog-field-1") as HTMLInputElement;
+    title.value = "Harbour";
+    title.dispatchEvent(new Event("input"));
+    draft.focus();
+    draft.value = "Night";
+    draft.dispatchEvent(new Event("input"));
+    title.focus();
+    pressKey({ key: "z", ctrlKey: true });
+    expect(title.value).toBe("Untitled Screenplay");
+    expect(draft.value).toBe("Night");
+    pressKey({ key: "y", ctrlKey: true });
+    draft.focus();
+    pressKey({ key: "z", ctrlKey: true });
+    (dialog.querySelector("form") as HTMLFormElement).requestSubmit();
+    await flush();
+    expect(asked).toEqual([["create", "Harbour", FIRST_DRAFT]]);
+  });
+
   it("Esc in a dialog is the dialog's: the screen stays, and the window's keys never see it", async () => {
     const { backs, escapesPassedOn, dialog } = await shown();
     button(document, "New project").click();
@@ -778,6 +800,29 @@ describe("what the screen shows and asks", () => {
       expect(document.activeElement).toBe(field);
       expect(foldersIn(".prow:not([hidden])")).toEqual(["Pier", "Salt Line", "Tide Line"]);
     }
+  });
+
+  it("undoes clearing a filter against the latest listing, but never into a previous visit", async () => {
+    let listing = shelf;
+    await (await showing({ listing: async () => listing })).showingDone;
+    const field = filterBy("tide");
+    field.setSelectionRange(1, 3);
+    pressEscape();
+    listing = { ...shelf, projects: [salt, tide] };
+    screen.relist();
+    await settled();
+    pressKey({ key: "z", ctrlKey: true });
+    expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["tide", 1, 3]);
+    expect(foldersIn(".prow:not([hidden])")).toEqual(["Tide Line", "Broken Reel"]);
+    expect(document.querySelector(".projects-head .count")?.textContent).toBe("1 of 2 projects");
+    pressKey({ key: "Z", ctrlKey: true, shiftKey: true });
+    expect(field.value).toBe("");
+    expect(document.querySelector(".projects-head .count")?.textContent).toBe("2 projects");
+    screen.hide();
+    await screen.show({ state: "saved" });
+    field.focus();
+    pressKey({ key: "z", ctrlKey: true });
+    expect(field.value).toBe("");
   });
 
   it("matches curly and straight apostrophes either way", async () => {

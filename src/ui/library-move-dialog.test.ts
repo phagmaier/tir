@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
-import { pressEscape, recordEscapesPassedOn } from "./fixtures/keys.ts";
+import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { flush } from "./fixtures/waits.ts";
 import {
   CHOOSE,
@@ -146,6 +146,26 @@ describe("the Move or rename library dialog", () => {
     expect(problem.textContent).toBe("");
     expect(name.getAttribute("aria-invalid")).toBe("false");
     expect(name.getAttribute("aria-describedby")).toBe(problem.id);
+  });
+
+  it("rechecks the restored name in the chosen location and forgets it after Cancel", async () => {
+    const { name, path, problem, type, pick, mover, cancel, confirm } = await opened();
+    type("Scripts");
+    type(".Scripts");
+    await pick("~/Work");
+    name.focus();
+    pressKey({ key: "z", ctrlKey: true });
+    expect(path.textContent).toBe("~/Work/Scripts");
+    expect(problem.textContent).toBe("");
+    expect(confirm.disabled).toBe(false);
+    pressKey({ key: "y", ctrlKey: true });
+    expect(problem.textContent).toContain("would hide the folder");
+    expect(confirm.disabled).toBe(true);
+    cancel.click();
+    await mover.show();
+    pressKey({ key: "z", ctrlKey: true });
+    expect(name.value).toBe("Tir");
+    expect(path.textContent).toBe("~/Documents/Tir");
   });
 
   it("shows a chosen location and the new path in it, and offers to move rather than rename", async () => {

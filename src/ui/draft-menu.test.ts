@@ -394,6 +394,26 @@ describe("the draft menu's dialogs", () => {
     expect(runs).toEqual([{ kind: "rename", name: "Night Shoot" }]);
   });
 
+  it("rename: undo clears a rejected name and redo still cannot submit it", () => {
+    const { trigger, menu, runs } = draftMenu();
+    trigger.click();
+    item(menu, "Rename…").click();
+    const field = document.activeElement as HTMLInputElement;
+    const form = openDialog().querySelector("form") as HTMLFormElement;
+    field.value = " ";
+    field.dispatchEvent(new Event("input"));
+    form.requestSubmit();
+    expect(field.validationMessage).toBe("Enter a draft name.");
+    pressKey({ key: "z", ctrlKey: true });
+    expect(field.value).toBe("First Draft");
+    expect(field.validationMessage).toBe("");
+    pressKey({ key: "y", ctrlKey: true });
+    form.requestSubmit();
+    expect(field.validationMessage).toBe("Enter a draft name.");
+    expect(runs).toEqual([]);
+    pressEscape();
+  });
+
   it("rename: Cancel closes it", () => {
     const { trigger, menu, runs } = draftMenu();
     trigger.click();

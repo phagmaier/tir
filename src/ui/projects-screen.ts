@@ -5,6 +5,7 @@ import { deskKey } from "./desk.ts";
 import { Dialog } from "./dialog.ts";
 import { button, el, filterField, icon } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
+import { fieldHistory } from "./field-history.ts";
 import { askWhereItGoes, reportImport } from "./import-dialogs.ts";
 import type { Library, Project } from "./library.ts";
 import { COULD_NOT_READ_LIBRARY, errorMessage } from "./messages.ts";
@@ -167,6 +168,7 @@ export class ProjectsScreen {
   private readonly scroller: HTMLElement;
   private readonly count: HTMLElement;
   private readonly filter = filterField("projects-filter", "Filter projects");
+  private readonly filterHistory = fieldHistory(this.filter.field);
   private applyFilter: (() => void) | null = null;
   private readonly body: HTMLElement;
   private readonly menu: HTMLElement;
@@ -307,7 +309,7 @@ export class ProjectsScreen {
   private forgetLastListing(): void {
     this.count.textContent = "";
     this.filter.box.hidden = true;
-    this.filter.field.value = "";
+    this.filterHistory.reset("");
     this.applyFilter = null;
     this.body.replaceChildren();
     this.listed = [];
@@ -341,8 +343,7 @@ export class ProjectsScreen {
   };
 
   private clearFilter(): void {
-    this.filter.field.value = "";
-    this.applyFilter?.();
+    this.filterHistory.replace("");
   }
 
   private windowKey(event: KeyboardEvent) {
@@ -447,7 +448,7 @@ export class ProjectsScreen {
     this.filter.box.hidden = count === 0;
     if (!count) {
       this.count.textContent = "";
-      this.filter.field.value = "";
+      this.filterHistory.reset("");
       this.applyFilter = null;
     }
     if (listing.kind === "failed") {
@@ -695,6 +696,7 @@ export class ProjectsScreen {
       input.value = value;
       input.spellcheck = false;
       input.autocomplete = "off";
+      fieldHistory(input);
       return input;
     });
     const labelled = fields.map(({ label }, index) => {

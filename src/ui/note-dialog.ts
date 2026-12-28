@@ -6,6 +6,7 @@ import { withoutControlCharacters } from "../core/styled-text.ts";
 import { addNote, editNote, notePassage, selectedPassage } from "./bookmarks.ts";
 import { Dialog } from "./dialog.ts";
 import { el } from "./dom.ts";
+import { fieldHistory } from "./field-history.ts";
 import { newId } from "./ids.ts";
 import { pressedUntaken, withKeys } from "./key-records.ts";
 
@@ -40,6 +41,7 @@ export function noteDialog(view: EditorView, note: Annotation | undefined): void
   const input = el("textarea");
   input.rows = 5;
   input.value = note?.text ?? "";
+  fieldHistory(input);
   input.setAttribute("aria-label", "Private note");
   const passage = passageQuoted(view.state, note);
   input.setAttribute("aria-describedby", passage.id);

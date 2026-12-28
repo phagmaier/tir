@@ -7,7 +7,7 @@ import type { Element } from "../core/model.ts";
 import { textStart } from "./editor-harness.ts";
 import { fromDocument, toNode } from "./editor-model.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
-import { pressEscape } from "./fixtures/keys.ts";
+import { pressEscape, pressKey } from "./fixtures/keys.ts";
 import { inMountedEditors, laidOutEditor } from "./fixtures/mounted-editor.ts";
 import { painted } from "./fixtures/waits.ts";
 import { CHARACTER_CUES_ONLY, NOT_NOW, SCRIPT_CHANGED } from "./rename-character-dialog.ts";
@@ -117,6 +117,22 @@ describe("Rename character… in a speaker's review (brief, Dialogue review)", (
     pane.typeName(" Lamp ");
     expect(pane.facts()).toBe("From | SIGNAL | To | LAMP | Changes | 3 cues");
     expect(pane.confirm().disabled).toBe(false);
+  });
+
+  it("rechecks the name on undo and redo without renaming the speaker", () => {
+    const pane = reviewing();
+    pane.rename.click();
+    pane.typeName("Lamp");
+    pane.typeName("Lamp (V.O.)");
+    pressKey({ key: "z", ctrlKey: true });
+    expect(pane.problem()).toBe("");
+    expect(pane.confirm().disabled).toBe(false);
+    expect(pane.facts()).toBe("From | SIGNAL | To | LAMP | Changes | 3 cues");
+    pressKey({ key: "y", ctrlKey: true });
+    expect(pane.problem()).toContain("Leave out parentheses");
+    expect(pane.confirm().disabled).toBe(true);
+    expect(pane.texts()).toEqual(SIGNAL.map(({ text }) => text));
+    pressEscape();
   });
 
   it("renames only the speaker's cues in one undo step, keeping the review on the renamed speaker", async () => {

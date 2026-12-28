@@ -1,6 +1,7 @@
 import { type FolderNameProblem, folderNameProblem } from "../core/file-names.ts";
 import { Dialog } from "./dialog.ts";
 import { button, el, note } from "./dom.ts";
+import { fieldHistory } from "./field-history.ts";
 import { errorMessage } from "./messages.ts";
 
 export interface LibraryPlace {
@@ -44,6 +45,7 @@ export class LibraryMoveDialog {
   private readonly side: LibraryMoveSide;
   private readonly dialog: Dialog;
   private readonly name = el("input");
+  private readonly nameHistory = fieldHistory(this.name);
   private readonly problem = el("div", "name-problem");
   private readonly location = el("span", "library-move-location");
   private readonly choose = button("btn quiet", CHOOSE);
@@ -142,7 +144,7 @@ export class LibraryMoveDialog {
     this.current = place;
     this.chosen = place.location;
     this.location.textContent = place.location;
-    this.name.value = place.name;
+    this.nameHistory.reset(place.name);
     this.progress.replaceChildren();
     this.setMoving(false);
     this.dialog.showModal(this.name);

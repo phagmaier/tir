@@ -260,6 +260,29 @@ describe("private notes from the script and pane", () => {
     expect(pane.rows()).toEqual([]);
   });
 
+  it("undoes note text before saving and starts fresh when editing the saved note", () => {
+    const pane = bookmarkPane();
+    pane.caretIn(2, 5, 12);
+    openNote(pane.view.dom);
+    const confirm = document.querySelector(".note-dialog .primary") as HTMLButtonElement;
+    field().value = "Quiet";
+    field().dispatchEvent(new Event("input"));
+    pressKey({ key: "z", ctrlKey: true });
+    expect(field().value).toBe("");
+    expect(confirm.disabled).toBe(true);
+    expect(annotationsIn(pane.view.state.doc)).toEqual([]);
+    pressKey({ key: "y", ctrlKey: true });
+    expect(confirm.disabled).toBe(false);
+    confirm.click();
+    pane.caretIn(2, 6);
+    openNote(pane.view.dom);
+    pressKey({ key: "z", ctrlKey: true });
+    expect(field().value).toBe("Quiet");
+    pressEscape();
+    undo(pane.view.state, pane.view.dispatch);
+    expect(annotationsIn(pane.view.state.doc)).toEqual([]);
+  });
+
   it("never applies a pending note to another draft or opens one while held", () => {
     const pane = bookmarkPane();
     pane.caretIn(2, 5, 12);

@@ -1137,6 +1137,29 @@ describe("filtering the scene sidebar", () => {
     expect(sidebar.clearButton.hidden).toBe(true);
   });
 
+  it("undoes and redoes a clear and a no-match query without moving the script caret", () => {
+    const sidebar = sidebarOver(THREE_SCENES);
+    const before = sidebar.state();
+    sidebar.field.focus();
+    sidebar.filter("pier");
+    sidebar.filter("pierx");
+    sidebar.clearButton.click();
+    pressKey({ key: "z", ctrlKey: true });
+    expect(sidebar.field.value).toBe("pierx");
+    expect(sidebar.countShown()).toBe("0 of 3");
+    expect(sidebar.none.hidden).toBe(false);
+    pressKey({ key: "z", ctrlKey: true });
+    expect(numbers(sidebar.shown())).toEqual([3]);
+    expect(sidebar.countShown()).toBe("1 of 3");
+    expect(sidebar.none.hidden).toBe(true);
+    pressKey({ key: "y", ctrlKey: true });
+    expect(sidebar.shown()).toEqual([]);
+    pressKey({ key: "y", ctrlKey: true });
+    expect(sidebar.countShown()).toBeNull();
+    expect(numbers(sidebar.shown())).toEqual([1, 2, 3]);
+    expect(sidebar.state()).toBe(before);
+  });
+
   it("goes to a filtered scene as a row does, and keeps the filter", () => {
     vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     const sidebar = sidebarOver(revisited());

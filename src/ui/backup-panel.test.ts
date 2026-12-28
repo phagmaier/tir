@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { type BackupStatus, type Checked, NOT_CONNECTED } from "./backup.ts";
 import { BackupPanel, type BackupSide, MOVE_OR_RENAME } from "./backup-panel.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
-import { pressEscape, recordEscapesPassedOn } from "./fixtures/keys.ts";
+import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { flush } from "./fixtures/waits.ts";
 import { clearWindow, stubWindow } from "./fixtures/window.ts";
 import type { LibraryPlace } from "./library-move-dialog.ts";
@@ -221,6 +221,20 @@ describe("reviewing a backup that already holds work", () => {
     press(dialog.go);
     expect(dialog.opens).toHaveLength(2);
     expect(dialog.checks).toEqual([ADDRESS]);
+  });
+
+  it("requires a fresh check even after redoing the checked address", async () => {
+    const dialog = await reviewOffered();
+    dialog.address.focus();
+    pressKey({ key: "z", ctrlKey: true });
+    expect(dialog.address.value).toBe("");
+    expect(dialog.result.textContent).toBe("");
+    pressKey({ key: "y", ctrlKey: true });
+    expect(dialog.address.value).toBe(ADDRESS);
+    expect(dialog.go.textContent).toBe("Check and connect");
+    press(dialog.go);
+    expect(dialog.checks).toEqual([ADDRESS, ADDRESS]);
+    expect(dialog.opens).toEqual([]);
   });
 
   it("checks an edited address afresh instead of opening it", async () => {
@@ -701,7 +715,10 @@ describe("the connect dialog's Esc", () => {
     const { dialog, escapesPassedOn, connect } = opened();
     const address = find<HTMLInputElement>(dialog, "#connect-address");
     address.value = ADDRESS;
+    address.dispatchEvent(new Event("input"));
     find<HTMLFormElement>(dialog, "form").requestSubmit();
+    pressKey({ key: "z", ctrlKey: true }, address);
+    expect(address.value).toBe(ADDRESS);
     const escaped = pressEscape(address);
     expect(dialog.open).toBe(true);
     expect(escaped.defaultPrevented).toBe(true);

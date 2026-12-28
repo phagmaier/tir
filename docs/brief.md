@@ -28,6 +28,12 @@ Use [architecture](architecture.md) for implementation boundaries and [technical
 - Typing, Backspace, Delete, select all, cut, paste, Undo, Redo and the element and format shortcuts on a bar's button return focus to the script and act there once, as if pressed in it; Space and Enter still press the button. While a menu, the backup panel or Find is open, those keys on its buttons leave the script alone until Escape or a choice closes it, except that Find's buttons still undo and redo. Ctrl+F, Ctrl+G and Ctrl+Shift+G on a bar's button open Find, Go to page and Go to scene, as in the script; the first two also as their own buttons do over the title page, which the third leaves as well. An open menu and the backup panel keep these three keys out as well; in Find, Ctrl+F returns to its field and the other two do nothing. F7 and F8 are not kept out: on a row of an open menu each closes the menu and acts in the script. A dead key or Compose sequence begun on a button cannot be composed: it returns focus to the script and types nothing, [a few sequences](#known-limits-and-verification-gaps) apart. During it Backspace takes back the last key, and Escape, Enter, Tab, Delete, an arrow, Home, End or a Page key cancels it, none of them acting in the script or closing Find; any other key, such as F6 or one held with Ctrl or Alt, acts at once and ends it.
 - In a modal dialog, including the shortcut sheet, typing and editing leave the script alone. Arrows, Page Up, Page Down, Home and End never scroll anything behind it. Fields, radio groups and project choices keep their own navigation; elsewhere these keys scroll only the front dialog if it overflows and do nothing if it fits.
 
+### Undo in text fields
+
+In a text field other than Find or Replace, Ctrl+Z takes back the last edit in that field alone. Ctrl+Shift+Z or Ctrl+Y restores it. Either puts the caret or selection back. A run of typing or deleting without a pause is one step; a cut, paste, drop or composed character is one of its own. With no step left the keys do nothing. Neither direction touches another field, the script or its history.
+
+Filter projects and Filter scenes update the list and count at each step. Clearing by Escape or the clear button is one step too. Reopening Projects starts fresh. The scene filter keeps its steps with its query across drafts. A dialog, draft name or Go to prompt starts fresh each time it opens. Validation and available actions follow the text as they do when typing. In [Find](#find-and-replace), Ctrl+Z on Replace all still reverses the whole change.
+
 ### Autocomplete
 
 Learn names and locations from the draft; suggest cue extensions, scene prefixes, times of day and transitions, ranked by use. Canonically equivalent spellings, such as an accent stored composed or decomposed, count as one suggestion. Moving the caret alone does not open suggestions. Enter or Tab accepts in one undoable step; Tab in an empty Transition or Character changes the element instead. While suggestions show, Shift+Enter and Shift+Tab act as Enter and Tab, since Shift is often still down from typing a cue in capitals.
@@ -56,7 +62,7 @@ Open with Title in view. Reveal the focused field within the title page, without
 
 While Title is empty or holds only whitespace, such as spaces and line breaks, **Use project title** beside its label copies the project's display name, as Projects and the header show it, into this draft's Title, replacing that whitespace, and leaves the caret after it. Title then saves and prints as if typed. Tir never overwrites a Title with text or fills one by itself on opening or renaming, and a later rename of the project leaves the copied title alone. Copying adds no step to the script's undo history.
 
-In each title field Ctrl+Z takes back the last edit in that field alone. Ctrl+Shift+Z or Ctrl+Y restores it. Either puts the caret or selection back, updates the preview and saves as typing does. A run of typing or deleting without a pause is one step; a cut, paste, drop, composed character or **Use project title** is one of its own. With no step left the keys do nothing. Steps last while the page stays open, through a cancelled close too. Leaving the page, switching drafts or replacing the draft with work brought in clears them. Neither direction touches another field, the script or its history.
+[Undo and Redo](#undo-in-text-fields) in a title field update the preview and save as typing does. **Use project title** is one step of its own. Steps last while the page stays open, through a cancelled close too. Leaving the page, switching drafts or replacing the draft with work brought in clears them.
 
 ## Projects
 
@@ -344,19 +350,12 @@ Cancel, refusal, download failure or an unsafe destination leaves the original l
 
 ## Planned changes
 
-[Open tasks](TASKS.md) deliver these. Until each ships, the sections above describe Tir.
-
-### Undo in text fields
-
-Extend [title field undo](#title-page) to Tir's other text fields. The keys, grouping and caret follow the same rules, changing only the focused field, never the script, its history, another field or another draft.
-
-- **Filters, notes and names.** Filter projects and Filter scenes filter again at each step. A dialog's fields forget their steps when it closes.
-- **Find.** Its fields and buttons keep their present keys, so Ctrl+Z after Replace all still reverses it in one step.
+The remaining [repairs](TASKS.md) concern the README pictures and a WebKit crash on close.
 
 ## Known limits and verification gaps
 
 - **Caret after a type change:** If the caret was due to blink off at the very moment its element changes type, it stays off for that blink, about 0.6 s, then shows at the new margin. [WebKitGTK gives a page no way to restart the blink](findings.md#caret-paint-and-blinking).
-- **Undo:** The script keeps its last 100 or so undo steps, about 23 speeches of a typed exchange. Each title field keeps its last 100 while the page is open. Older ones are dropped without a sign.
+- **Undo:** The script keeps its last 100 or so undo steps, about 23 speeches of a typed exchange. Each [field with Undo](#undo-in-text-fields) keeps its last 100. Older ones are dropped without a sign.
 - **Dragging title text:** On the trial display [WebKitGTK sometimes removed only part of the dragged text](findings.md#selection-paint-and-dragging) from the source. Undo in that field restores the original. When moving between fields, undo the insertion in the other field separately.
 - **Scenes pane:** A heading of spaces alone is named as text, not “Empty heading”, by its row and by Move scene's choices. Hiding the docked pane by its button while a row has focus [leaves focus on the page body](findings.md#focus-and-accessibility), not the script. Dragging a scene was checked with a mouse on the private X11 display only, not with a pen, a touchscreen or on Hyprland. After a native message takes a drag's release, or it comes while the window is hidden, [the next press on a row](findings.md#selection-paint-and-dragging) can't drag or jump; the press after it can.
 - **Keys as a draft arrives:** While Tir replaces a clean draft with the other computer's version, at launch or on regaining focus, it holds the script, and keys pressed there are lost. In 14 launches on the trial display with a local remote the hold lasted 1.1 to 2.3 s, as long for a page as for 108 scenes and in an optimised build as in a dev one; most of it is Git bringing the change in. Keys pressed before the hold stop the replacement, and those pressed in Projects' filter during it are kept.

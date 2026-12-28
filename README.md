@@ -53,11 +53,13 @@ The `stable` branch advances once the [TypeScript checks, Rust tests and Nix rel
 2. Write. **Enter** starts the next element and **Tab** changes an empty one, or press **Enter** again there to choose its type from a list with the arrows and Enter; **Ctrl+1** to **Ctrl+7** convert the elements you're in, or pick one at the bottom right. Headings and cues show in capitals without changing what you typed. Near the bottom of the window, Tir scrolls as you write to keep a few lines in view below yours.
 3. **Ctrl+/** lists every shortcut. **Ctrl+O** returns to Projects. Each draft reopens where you left it, even after a restart.
 
+In a text field other than Find or Replace, **Ctrl+Z** undoes your last edit there, not in the script. **Ctrl+Shift+Z** or **Ctrl+Y** redoes it. You can even undo clearing **Filter projects** or **Filter scenes**. Closing a dialog forgets its fields’ steps.
+
 ### Scenes and navigation
 
 **Scenes** at the top left lists every scene with its starting page, follows the caret and opens the **Title page**, where **Use project title** fills a blank Title with the project's name. The field above the list says how many scenes there are; type in it to show only those whose headings contain every word, such as `kitchen night`, and it counts the matches. Rest the pointer on a scene, or Tab to it, to preview its first line of action and who speaks in it; **Escape** hides the preview. Drag the pane's right edge to resize it, or Tab past the list and use **←**, **→**, **Home** and **End**; double-click the edge or press **Enter** to reset it. In a narrow window the list opens over the page and closes after a jump.
 
-In a **Title page** field, **Ctrl+Z** undoes your last edit there, including **Use project title**. **Ctrl+Shift+Z** or **Ctrl+Y** redoes it. The preview and saved draft follow. Each field keeps its own steps until you leave the page or the draft is replaced. The script keeps its own Undo.
+On the **Title page**, Undo works for **Use project title** too. The preview and saved draft follow. Each field keeps its own steps until you leave the page or the draft is replaced.
 
 **Ctrl+Shift+G** goes to a scene by number, **Ctrl+G** to a page, and **Alt+↑** and **Alt+↓** to the previous and next scene. **Alt+←** goes back to where you were before each jump.
 

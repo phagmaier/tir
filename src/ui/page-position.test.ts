@@ -446,6 +446,25 @@ describe("Go to scene", () => {
     expect(position.form.textContent).toBe("Scene  of 4");
   });
 
+  it("undoes a typed number without jumping or carrying redo into the next question", () => {
+    const position = positioned(SCENES);
+    position.caretIn(4, 2);
+    const before = position.view.state.selection;
+    position.openScene();
+    const { field } = position;
+    const selected = field.value;
+    field.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText" }));
+    field.value = "99";
+    field.dispatchEvent(new InputEvent("input", { inputType: "insertText" }));
+    pressKey({ key: "z", ctrlKey: true });
+    expect([field.value, field.selectionStart, field.selectionEnd]).toEqual([selected, 0, 1]);
+    position.press("Escape");
+    position.open();
+    pressKey({ key: "y", ctrlKey: true });
+    expect(field.value).toBe("2");
+    expect(position.view.state.selection.eq(before)).toBe(true);
+  });
+
   it("Esc leaves the caret, and Go to page then asks for a page again", () => {
     const position = positioned(SCENES);
     position.caretIn(4, 2);
