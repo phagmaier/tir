@@ -55,7 +55,7 @@ describe("a project's cover", () => {
 });
 
 describe("the lettering on a large cover", () => {
-  const COVER_WIDTH = 337;
+  const COVER_WIDTH = 232;
   let letterWidthEm: number;
   let resized: () => void;
 

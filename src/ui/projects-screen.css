@@ -118,14 +118,11 @@
   color: var(--accent);
 }
 .featured {
-  grid-template-columns: 0.9fr 1fr;
+  grid-template-columns: min(40%, 232px) minmax(0, 1fr);
   background: var(--active);
 }
 .featured .cover {
   align-self: start;
-}
-.below .featured {
-  grid-template-columns: 337px minmax(0, 1fr);
 }
 .featured .more {
   position: absolute;
@@ -139,11 +136,11 @@
   justify-content: center;
   gap: 4px;
   min-width: 0;
-  padding: 40px clamp(18px, 2.6vw, 38px);
+  padding: 16px clamp(18px, 2.6vw, 38px);
 }
 .description h2 {
   margin: 6px 0 10px;
-  font: 700 calc(clamp(25px, 3vw, 42px) * var(--ui-scale)) / 1.12 var(--display);
+  font: 700 calc(clamp(25px, 3vw, 36px) * var(--ui-scale)) / 1.12 var(--display);
   letter-spacing: -0.02em;
 }
 .description .details {
@@ -159,7 +156,7 @@
   align-items: center;
   gap: 14px;
   min-height: calc(var(--h) + 12px);
-  margin-top: 20px;
+  margin-top: 16px;
   padding: 0 16px;
   border-radius: var(--r);
   background: var(--accent);
@@ -220,10 +217,6 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 28px;
   }
-  .featured,
-  .below .featured {
-    grid-template-columns: min(40%, 310px) minmax(0, 1fr);
-  }
   .others,
   :is(.below, .plain) .others {
     display: grid;
@@ -255,7 +248,7 @@
     margin-left: 0;
   }
   .description {
-    padding: 36px 12px 16px;
+    padding-inline: 12px;
   }
   .featured .open {
     gap: 6px;

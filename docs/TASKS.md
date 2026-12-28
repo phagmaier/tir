@@ -4,8 +4,8 @@ From a review of Tir at `49ff6e7` on 27 December 2026. The writer accepted every
 
 ## Status
 
-- Next: T278
-- Last done: T277
+- Next: T279
+- Last done: T278
 - Last review: M36 through `607a7e9`; fixes in the M36-review commit
 
 ## Working through the list
@@ -22,11 +22,6 @@ Pixel figures below were measured at 1440 × 900, 100% zoom, Standard text, in W
 ## M38 — Scenes pane and quieter surfaces
 
 Spec: [Quieter surfaces](brief.md#quieter-surfaces).
-
-- [ ] T278 — Make the featured project shorter
-  - Spec: Projects, [design](design.md#projects). Files: `src/ui/projects-screen.css`; the `projects` flow.
-  - Now: about 420 px high when it spans the width, set by its 337 px cover column, and mostly plain selection colour.
-  - Done when: at most 290 px high at 1440 × 900 with Standard text and more of the other projects show. Check beside up to three projects, alone, above four or more, a two-line name, a missing edit date, each interface size, and 1040, 670 and 390 px widths. Covers are uncropped and Resume writing stays in view.
 
 - [ ] T279 — Hide spelling and formatting marks in Focus mode
   - Spec: Focus mode, [look](brief.md#look). Files: `src/ui/{script.css,formatting-check.ts,spell-check.ts}`; `formatting-check`, `spell-check`, `desk` tests.
