@@ -340,6 +340,19 @@ When a private repository holds work the library lacks, offer **Review backup…
 
 Cancel, refusal, download failure or an unsafe destination leaves the original library active. A later open can clean up an interrupted download once Git has stopped and Tir can prove it has not changed; see [retained downloads](#known-limits-and-verification-gaps). An empty remote or one whose branch tips the library already holds can connect for backup without replacing the library.
 
+## Planned changes
+
+[Open tasks](TASKS.md) deliver these. Until each ships, the sections above describe Tir.
+
+### Undo in text fields
+
+In a text field, Ctrl+Z takes back the last change made in that field, and Ctrl+Shift+Z or Ctrl+Y restores it. That covers typing, deleting, cutting, pasting, dropping and composed characters, and puts the caret back where the change was. Typing without a pause is one step; a cut, a paste and **Use project title** are one each. With no step left the keys do nothing.
+
+- **Only that field.** Undo in a field never changes the script, its undo history, another field or another draft. The header's Undo and Redo still act on the script alone.
+- **Title page.** Each step updates the print preview and is saved, as typing is. Steps last while the page stays open, through a cancelled close too. Opening another draft, or work brought in from another computer, forgets them, so undo can't bring back text from before.
+- **Filters, notes and names.** Filter projects and Filter scenes filter again at each step. A dialog's fields forget their steps when it closes.
+- **Find.** Its fields and buttons keep their present keys, so Ctrl+Z after Replace all still reverses it in one step.
+
 ## Known limits and verification gaps
 
 - **Caret after a type change:** If the caret was due to blink off at the very moment its element changes type, it stays off for that blink, about 0.6 s, then shows at the new margin. [WebKitGTK gives a page no way to restart the blink](findings.md#caret-paint-and-blinking).
