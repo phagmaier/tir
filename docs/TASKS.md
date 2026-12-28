@@ -33,10 +33,12 @@ From the M38 review at `0a1eba2` on 27 December 2026. The writer chose both item
   - File: `docs/images/dialogue.png`, from 17 December. It lacks the **Current scene** button between the speaker and Context, among later changes.
   - Done when: the picture shows the current window at the size, theme, draft, speaker and scroll position of the old one, taken in the trial with the kit's invented Salt Line sample. Its alt text is still true. Check the other four README pictures against the current window and retake any that differ.
 
-- [ ] T283 — Find why a WebKit process can outlive Tir
-  - Now: open an earlier version from the draft menu, try to drag a row in the scene list, press Escape and close the window. Tir exits, but a `WebKitWebProcess` was seen running for another 1 to 2 minutes, waiting in `unix_stream_read_gen`, and the trial kit can report that Tir didn't exit within 60 s. The same happened before T276 added dragging. No writing was at risk: the draft was saved and Tir itself had gone.
-  - Use `diagnosing-bugs`. Find what the process waits for, and which of the preview, the press and the missing drag it needs. Check that it holds no lock on the library and that starting Tir again meanwhile works.
-  - Done when: either Tir's part in it is fixed and the process ends with the window after those steps, or the cause is shown to be WebKitGTK's and [findings](findings.md) and [known limits](brief.md#known-limits-and-verification-gaps) say what happens and when. Don't kill the process to hide it, and don't let closing skip a save or a backup.
+- [ ] T283 — Stop WebKit crashing as Tir closes
+  - Files: `src/ui/{desk,main,writing-window}.ts`, `src-tauri/src/closing.rs`, `tools/trial/{launch,trial}.ts`; `trial` tests.
+  - Now: open an earlier version from the draft menu, try to drag a row in the scene list, press Escape and close the window. `WebKitWebProcess` then segfaults: WebKitGTK 2.54.3 handles a field's blur after its page has gone. `coredumpctl` recorded four on 27 December with one stack: `WebPage::windowAndWebPageAreFocused`, from `resetInputMethodStateAfterBlur`, from the task `elementDidBlur` queued. The process seems to linger for 1 to 2 minutes because its core dump is being written. It happened before T276 added dragging too. No writing was at risk: the draft was saved and Tir itself had gone.
+  - The trial kit hides it: it reported three of the four as Tir not exiting within 60 s, and one as a normal close.
+  - Use `diagnosing-bugs`. Find which element blurs as the window closes and why the press matters, then whether closing with focus in the script, Find, a filter or a title field crashes too. Try settling focus before `close_window` destroys the window.
+  - Done when: none of those closes leaves a new core dump. If Tir can't prevent it, [findings](findings.md) and [known limits](brief.md#known-limits-and-verification-gaps) say what happens and when. Either way the kit fails a close whose web process crashed and names the dump, with a test. Closing still finishes every save and backup.
 
 - [ ] M39-review — Check undo across fields, then retire the plan
   - Range: `0a1eba2` through T283. Use `review-changes` with a fresh reviewer. Look hardest for any order of typing, undo, switching, holds and arriving work that changes the script, another field or another draft.
