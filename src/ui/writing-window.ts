@@ -9,6 +9,7 @@ import { draftName, draftPath, manifestPath, otherDrafts } from "../core/project
 import type { BackupPanel } from "./backup-panel.ts";
 import type { Desk } from "./desk.ts";
 import { aModalIsOpen } from "./dialog.ts";
+import { aShownControlHasFocus } from "./dom.ts";
 import {
   COULD_NOT_COMPARE,
   type ReturningToChange,
@@ -326,8 +327,6 @@ export class WritingWindow {
   hold(on: boolean): void {
     this.holding = on;
     this.setEditable();
-    const lost = !document.activeElement || document.activeElement === document.body;
-    if (!on && lost && !this.parts.screen.shown && !this.dialogOpen()) this.focusScript();
   }
 
   private get frozen(): boolean {
@@ -335,13 +334,22 @@ export class WritingWindow {
   }
 
   private setEditable(): void {
-    this.setScriptWritable();
+    this.guardScript();
     this.parts.titlePage.setEditable(!this.frozen);
     this.parts.preview.setEditable(!this.frozen);
+    if (!this.frozen) this.takeLostFocus();
   }
 
-  private setScriptWritable(): void {
-    this.parts.editor.setWritable(!this.frozen && !this.draftAction);
+  private takeLostFocus(): void {
+    if (this.parts.screen.shown || this.dialogOpen()) return;
+    if (!aShownControlHasFocus()) this.focusScript();
+  }
+
+  guardScript(): void {
+    const { editor, regions, screen } = this.parts;
+    const outOfReach = !!this.draftAction || screen.shown;
+    editor.setWritable(!outOfReach && !this.frozen);
+    for (const region of regions) region.inert = outOfReach;
   }
 
   changeDraft(action: DraftChange): void {
@@ -506,21 +514,18 @@ export class WritingWindow {
 
   private runDraftAction(run: () => Promise<Outcome | null>): void {
     if (this.declinesDraftActions()) return;
-    const { regions } = this.parts;
-    for (const region of regions) region.inert = true;
     this.draftAction = run()
       .catch((error: unknown) => {
         console.error(error);
         return null;
       })
       .then((outcome) => {
-        for (const region of regions) region.inert = false;
         this.draftAction = null;
-        this.setScriptWritable();
+        this.guardScript();
         this.side.wakeSync();
         this.showOutcome(outcome);
       });
-    this.setScriptWritable();
+    this.guardScript();
   }
 
   private showOutcome(outcome: Outcome | null): void {

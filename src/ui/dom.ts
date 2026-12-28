@@ -118,3 +118,10 @@ export function markAvailable(control: HTMLElement, available: boolean): void {
 export function afterNextPaint(draw: () => void): void {
   requestAnimationFrame(() => setTimeout(draw));
 }
+
+export function aShownControlHasFocus(): boolean {
+  const active = document.activeElement;
+  return (
+    !!active && active !== document.body && active.checkVisibility({ visibilityProperty: true })
+  );
+}

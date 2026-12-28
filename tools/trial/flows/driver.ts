@@ -25,10 +25,7 @@ const FOCUS_TEXT_SHOWN = 40;
 const CLICK_INSET_PX = 12;
 
 const WINDOW_BUSY = [
-  "#topbar[inert]",
-  "#sidebar[inert]",
-  "#canvas[inert]",
-  "#statusbar[inert]",
+  "html:not(.projects-shown) :is(#topbar, #sidebar, #canvas, #statusbar)[inert]",
   "#projects[aria-busy]",
 ].join(", ");
 

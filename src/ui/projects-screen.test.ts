@@ -41,6 +41,7 @@ const side: ScreenSide = {
   libraryPlace: async () => "~/Screenplays",
   settleReportingFailure: async () => {},
   openFolder: () => null,
+  guardScript: () => {},
   visibilityChanged: () => {},
   back: () => {},
   rememberPlace: () => () => {},
@@ -581,6 +582,22 @@ describe("the script behind the screen", () => {
       expect(script.place()).toEqual(movedDown(left, change.moved));
     },
   );
+
+  it("has its place remembered, then is guarded, before the screen takes focus", async () => {
+    const steps: string[] = [];
+    const screen = new ProjectsScreen({
+      ...side,
+      rememberPlace: () => {
+        steps.push("place remembered");
+        return () => {};
+      },
+      guardScript: () => steps.push("script guarded"),
+    });
+    document.addEventListener("focusin", () => steps.push("focus taken"), { once: true });
+    await screen.show({ state: "saved" });
+    expect(steps).toEqual(["place remembered", "script guarded", "focus taken"]);
+    screen.hide();
+  });
 });
 
 describe("what the screen shows and asks", () => {

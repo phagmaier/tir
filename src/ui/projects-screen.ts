@@ -35,6 +35,7 @@ export interface ScreenSide {
   libraryPlace(): Promise<string>;
   settleReportingFailure(): Promise<unknown>;
   openFolder(): string | null;
+  guardScript(): void;
   visibilityChanged(): void;
   back(): void;
   rememberPlace(): () => void;
@@ -246,6 +247,7 @@ export class ProjectsScreen {
     if (this.shownNow) return;
     this.shownNow = true;
     this.returnToPlace = this.side.rememberPlace();
+    this.side.guardScript();
     this.indicator.saved(saved);
     this.forgetLastListing();
     this.root.hidden = false;
@@ -269,6 +271,7 @@ export class ProjectsScreen {
     releaseEscape(this.escaped);
     this.root.hidden = true;
     document.documentElement.classList.remove("projects-shown");
+    this.side.guardScript();
     focusScript?.();
     this.returnToPlace();
     this.side.visibilityChanged();

@@ -138,6 +138,7 @@ describe("covers in a fresh library", () => {
       libraryPlace: async () => "~/Screenplays",
       settleReportingFailure: async () => {},
       openFolder: () => null,
+      guardScript: () => {},
       visibilityChanged: () => {},
       back: () => {},
       rememberPlace: () => () => {},

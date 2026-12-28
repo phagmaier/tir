@@ -314,6 +314,7 @@ const screen = new ProjectsScreen({
   libraryPlace,
   settleReportingFailure: () => saver.settleReportingFailure(),
   openFolder: () => saver.where?.project.folder ?? null,
+  guardScript: () => writing.guardScript(),
   visibilityChanged: () => sync.wake(),
   back: () => writing.back(),
   rememberPlace: () => editor.rememberPlace(),

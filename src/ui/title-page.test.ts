@@ -330,15 +330,34 @@ describe("the title page", () => {
     expect([credit.selectionStart, credit.selectionEnd]).toEqual([12, 12]);
   });
 
-  it("opens with Title focused when it was opened again while held", () => {
-    const { root, trigger, view } = shown;
+  it.each([
+    ["had it before", () => {}],
+    [
+      "took it meanwhile from a field",
+      () => (shown.root.querySelector("#tp-credit") as HTMLTextAreaElement).focus(),
+    ],
+  ])("leaves focus in a control outside it that %s, once it is given back", (_, focusFirst) => {
+    const { trigger, view, bar } = shown;
     trigger.click();
-    (root.querySelector("#tp-credit") as HTMLTextAreaElement).focus();
+    bar.focus();
+    focusFirst();
     view.setEditable(false);
+    bar.focus();
+    view.setEditable(true);
+    expect(document.activeElement).toBe(bar);
+  });
+
+  it("gives focus back to the field it held when work brought in reopened it meanwhile", () => {
+    const { root, trigger, view } = shown;
+    const credit = root.querySelector("#tp-credit") as HTMLTextAreaElement;
+    trigger.click();
+    credit.focus();
+    view.setEditable(false);
+    credit.blur();
     view.close();
     view.open();
     view.setEditable(true);
-    expect(document.activeElement?.id).toBe("tp-title");
+    expect(document.activeElement).toBe(credit);
   });
 
   it("leaves any other view over the script before it opens, from its button or a refused field", () => {

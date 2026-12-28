@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { undo } from "prosemirror-history";
 import { TextSelection } from "prosemirror-state";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readDraft, writeDraft } from "../core/draft-file.ts";
 import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import { type Annotations, newTitlePage, type Script } from "../core/model.ts";
@@ -45,6 +45,7 @@ import { ProjectsScreen } from "./projects-screen.ts";
 import type { Place } from "./saving.ts";
 import { SCREENPLAY_OVERVIEW } from "./screenplay-overview.ts";
 import { sceneSidebar } from "./sidebar.ts";
+import { TitlePageView } from "./title-page.ts";
 import { COULD_NOT_SHOW, type PreviewedVersion, VersionPreview } from "./version-preview.ts";
 import { CHANGED_SINCE_CHECKED, WritingWindow, type WritingWindowParts } from "./writing-window.ts";
 
@@ -85,7 +86,10 @@ const tideOpening: Opening = {
 
 function windowWith(
   menus: Partial<
-    Pick<WritingWindowParts, "draftMenu" | "exportMenu" | "editor" | "preview" | "screen">
+    Pick<
+      WritingWindowParts,
+      "draftMenu" | "exportMenu" | "editor" | "titlePage" | "preview" | "screen"
+    >
   > = {},
 ) {
   const heard: string[] = [];
@@ -773,6 +777,9 @@ describe("work that arrives behind the Projects screen", () => {
   inMountedEditors();
   loadFontsWith(async () => []);
 
+  let screen: ProjectsScreen;
+  afterEach(() => screen.hide());
+
   const theirs: Opening = {
     script: { ...dock, elements: [...dock.elements, action("Rain.")] },
     place: onSalt,
@@ -780,31 +787,35 @@ describe("work that arrives behind the Projects screen", () => {
   };
 
   async function inProjects() {
-    const { editor, view } = laidOutEditor(station.elements);
+    const { editor, view, frame } = laidOutEditor(station.elements);
+    let shown: WritingWindow | null = null;
     let library: Library = { names: [], projects: [salt, tide], unreadable: [] };
     let open: string | null = salt.folder;
-    const screen = new ProjectsScreen({
+    screen = new ProjectsScreen({
       projects: {} as Projects,
       pages: new PageCounter(async () => writeDraft(station)),
       list: async () => library,
       libraryPlace: async () => "",
       settleReportingFailure: async () => {},
       openFolder: () => open,
+      guardScript: () => shown?.guardScript(),
       visibilityChanged: () => {},
-      back: () => {},
+      back: () => shown?.back(),
       rememberPlace: () => editor.rememberPlace(),
       backupOf: async () => "none",
       backupPanel: { toggle: () => {}, close: () => {} },
       themeSwitch: button(),
     });
-    onTestFinished(() => screen.hide());
-    const { writing } = windowWith({ editor, screen });
+    const { writing, regions } = windowWith({ editor, screen });
+    shown = writing;
+    regions.at(-1)?.append(frame);
     writing.open({ script: station, place: onSalt, name: "Salt Line" });
     writing.showProjects();
     await settled();
     const one = (selector: string) =>
       document.querySelector(`#projects ${selector}`) as HTMLElement;
     return {
+      writing,
       view,
       one,
       filterTo(query: string) {
@@ -858,16 +869,75 @@ describe("work that arrives behind the Projects screen", () => {
     expect(document.activeElement).toBe(one('[data-folder="Tide Line"] .more'));
   });
 
-  it.each([
-    ["the page body", (_: HTMLElement) => (document.activeElement as HTMLElement).blur()],
-    ["the script behind it", (script: HTMLElement) => script.focus()],
-  ])("takes focus off %s, then gives it to the first project", async (_, moveFocus) => {
-    const { view, one, replaces } = await inProjects();
-    moveFocus(view.dom);
+  it("takes focus off the page body, then gives it to the first project", async () => {
+    const { one, replaces } = await inProjects();
+    (document.activeElement as HTMLElement).blur();
     replaces();
     expect(document.activeElement?.id).toBe("projects");
     await settled();
     expect(document.activeElement).toBe(one(".prow .open"));
+  });
+
+  type InProjects = Awaited<ReturnType<typeof inProjects>>;
+
+  it.each<[string, (projects: InProjects) => void]>([
+    ["once its list shows", () => {}],
+    [
+      "as it opens, before its list shows",
+      ({ writing }) => {
+        writing.back();
+        writing.showProjects();
+      },
+    ],
+    ["while a draft arrives", ({ writing }) => writing.hold(true)],
+    ["once a draft has replaced it", ({ replaces }) => replaces()],
+    ["once it has closed", ({ closes }) => closes()],
+    [
+      "once closing Tir is cancelled",
+      ({ writing }) => {
+        writing.closingChanged(true);
+        writing.closingChanged(false);
+      },
+    ],
+    [
+      "once the library stays where it was",
+      ({ writing }) => {
+        writing.handingOverChanged(true);
+        writing.handingOverChanged(false);
+      },
+    ],
+  ])("keeps the script out of reach and refuses changes to it %s", async (_, reach) => {
+    const projects = await inProjects();
+    reach(projects);
+    const { view } = projects;
+    const { doc } = view.state;
+    view.dispatch(view.state.tr.insertText("j"));
+    expect(view.state.doc).toBe(doc);
+    expect(view.editable).toBe(false);
+    expect(view.dom.closest("[inert]")).not.toBeNull();
+  });
+
+  it("gives the script back with its selection, its undo history and the keys", async () => {
+    const { writing, view } = await inProjects();
+    writing.back();
+    view.dispatch(view.state.tr.insertText("Old ", 6));
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 6, 9)));
+    const { doc, selection } = view.state;
+    writing.showProjects();
+    await settled();
+    let focusedInReach = false;
+    view.dom.addEventListener("focus", () => {
+      focusedInReach = !view.dom.closest("[inert]");
+    });
+    writing.back();
+    expect(focusedInReach).toBe(true);
+    expect(document.activeElement).toBe(view.dom);
+    expect(view.state.doc).toBe(doc);
+    expect(view.state.selection.eq(selection)).toBe(true);
+    view.dispatch(view.state.tr.insertText("New"));
+    expect(view.state.doc.textContent).toBe("INT. New STATION - NIGHT");
+    undo(view.state, view.dispatch);
+    expect(view.state.doc.textContent).toBe(station.elements[0]?.text);
   });
 });
 
@@ -1127,6 +1197,7 @@ describe("what holds the window", () => {
     expect(heard).toEqual([
       "title page editable true",
       "preview editable true",
+      "editor focus",
       "screen editable true",
       "sync woken",
     ]);
@@ -1198,14 +1269,141 @@ describe("what holds the window", () => {
     ]);
   });
 
-  it("leaves focus to the Projects screen or a dialog after a hold", () => {
+  function windowWithFieldFocused(parts: Parameters<typeof windowWith>[0] = {}) {
+    const opened = windowWith(parts);
+    const field = document.createElement("input");
+    opened.regions[0]?.append(field);
+    field.focus();
+    return { ...opened, field };
+  }
+
+  const HOLDS: [string, (writing: WritingWindow, on: boolean) => void][] = [
+    ["changes have come in", (writing, on) => writing.hold(on)],
+    ["Tir stays open after all", (writing, on) => writing.closingChanged(on)],
+    ["the library stays where it was", (writing, on) => writing.handingOverChanged(on)],
+  ];
+
+  it.each(HOLDS)("gives the script keys that nothing has once %s", (_, hold) => {
+    const { writing, script } = windowWith();
+    hold(writing, true);
+    expect(document.activeElement).toBe(document.body);
+    hold(writing, false);
+    expect(document.activeElement).toBe(script);
+  });
+
+  it.each(HOLDS)("leaves the keys in a control that still shows once %s", (_, hold) => {
+    const { writing, field } = windowWithFieldFocused();
+    hold(writing, true);
+    hold(writing, false);
+    expect(document.activeElement).toBe(field);
+  });
+
+  it.each(HOLDS)("leaves the keys to the Projects screen or a dialog once %s", (_, hold) => {
     const { writing, heard, state } = windowWith();
-    state.screenShown = true;
+    for (const covers of ["screenShown", "panelDialog"] as const) {
+      state[covers] = true;
+      hold(writing, true);
+      hold(writing, false);
+      state[covers] = false;
+    }
+    expect(heard).not.toContain("editor focus");
+  });
+
+  it.each<[string, Partial<CSSStyleDeclaration>]>([
+    ["no longer laid out", { display: "none" }],
+    ["invisible", { visibility: "hidden" }],
+  ])("gives the script the keys of a focused control that is %s after a hold", (_, style) => {
+    const { writing, field, script } = windowWithFieldFocused();
+    writing.hold(true);
+    Object.assign(field.style, style);
+    expect(document.activeElement).toBe(field);
     writing.hold(false);
-    state.screenShown = false;
-    state.panelDialog = true;
+    expect(document.activeElement).toBe(script);
+  });
+
+  function windowWithTitlePageOpen() {
+    const root = fromIndex("#title-page");
+    document.body.append(fromIndex("#title-page-row"), fromIndex("#back-to-script"), root);
+    const titlePage = new TitlePageView(
+      root,
+      document.createElement("div"),
+      () => {},
+      () => {},
+      () => () => {},
+      () => {},
+    );
+    const opened = windowWithFieldFocused({ titlePage });
+    titlePage.open();
+    const inPage = <T extends HTMLElement>(selector: string) => root.querySelector(selector) as T;
+    return { ...opened, title: inPage("#tp-title"), inPage };
+  }
+
+  describe.each(HOLDS)("with the title page open, once %s", (_, hold) => {
+    it("leaves the keys in a control outside the page that still shows", () => {
+      const { writing, field } = windowWithTitlePageOpen();
+      field.focus();
+      hold(writing, true);
+      hold(writing, false);
+      expect(document.activeElement).toBe(field);
+    });
+
+    it("gives a field in the page its focus and selection back", () => {
+      const { writing, inPage } = windowWithTitlePageOpen();
+      const contact = inPage<HTMLTextAreaElement>("#tp-contact");
+      contact.value = "14 Quay Street";
+      contact.focus();
+      contact.setSelectionRange(3, 7);
+      hold(writing, true);
+      contact.blur();
+      contact.setSelectionRange(0, 0);
+      hold(writing, false);
+      expect(document.activeElement).toBe(contact);
+      expect([contact.selectionStart, contact.selectionEnd]).toEqual([3, 7]);
+    });
+
+    it("gives Title the keys that nothing has", () => {
+      const { writing, title } = windowWithTitlePageOpen();
+      title.blur();
+      hold(writing, true);
+      hold(writing, false);
+      expect(document.activeElement).toBe(title);
+    });
+
+    it("gives Title the keys of a control in the page that no longer shows", () => {
+      const { writing, title, inPage } = windowWithTitlePageOpen();
+      const useProjectTitle = inPage("#tp-use-project");
+      useProjectTitle.hidden = false;
+      useProjectTitle.focus();
+      hold(writing, true);
+      useProjectTitle.style.display = "none";
+      hold(writing, false);
+      expect(document.activeElement).toBe(title);
+    });
+  });
+
+  it("gives a title field its focus and selection back once a draft has replaced the one behind it", () => {
+    const { writing, inPage } = windowWithTitlePageOpen();
+    const contact = inPage<HTMLTextAreaElement>("#tp-contact");
+    const titlePage = { ...station.titlePage, contact: "14 Quay Street" };
+    contact.value = titlePage.contact;
+    contact.focus();
+    contact.setSelectionRange(3, 7);
+    writing.hold(true);
+    contact.blur();
+    writing.replace({ script: { ...dock, titlePage }, place: onSalt, name: "Salt Line" });
+    writing.hold(false);
+    expect(document.activeElement).toBe(contact);
+    expect([contact.selectionStart, contact.selectionEnd]).toEqual([3, 7]);
+  });
+
+  it("gives the script the keys only once nothing holds it", () => {
+    const { writing, heard, script } = windowWith();
+    writing.closingChanged(true);
+    writing.hold(true);
     writing.hold(false);
     expect(heard).not.toContain("editor focus");
+    writing.closingChanged(false);
+    expect(document.activeElement).toBe(script);
   });
 });
 

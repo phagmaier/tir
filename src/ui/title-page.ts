@@ -2,7 +2,7 @@ import { FONT_SIZE_PT, LINES_PER_INCH, PAGE, TITLE_PAGE } from "../core/format.t
 import { expandTitleTabs } from "../core/layout.ts";
 import { newTitlePage, TITLE_FIELDS, type TitleField, type TitlePage } from "../core/model.ts";
 import type { TitleRange } from "../core/pdf-preflight.ts";
-import { el } from "./dom.ts";
+import { aShownControlHasFocus, el } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import { outOfSightBy } from "./viewport.ts";
 
@@ -21,7 +21,7 @@ function focusRevealingSelection(field: HTMLTextAreaElement): void {
   field.focus();
 }
 
-type GiveFocusBack = () => boolean;
+type GiveFocusBack = () => void;
 
 function focusToGiveBack(root: HTMLElement): GiveFocusBack | null {
   const focused = document.activeElement;
@@ -35,11 +35,9 @@ function focusToGiveBack(root: HTMLElement): GiveFocusBack | null {
   };
   return () => {
     focused.focus({ preventScroll: true });
-    if (document.activeElement !== focused) return false;
-    if (field && kept?.value === field.value) {
+    if (document.activeElement === focused && field && kept?.value === field.value) {
       field.setSelectionRange(kept.start, kept.end, kept.direction);
     }
-    return true;
   };
 }
 
@@ -246,7 +244,6 @@ export class TitlePageView {
 
   close(): boolean {
     if (this.root.hidden) return false;
-    this.giveFocusBack = null;
     releaseEscape(this.escaped);
     this.pages.inert = false;
     this.root.hidden = true;
@@ -291,6 +288,6 @@ export class TitlePageView {
     if (!on) return;
     const giveBack = this.giveFocusBack;
     this.giveFocusBack = null;
-    if (!giveBack?.()) this.focus();
+    if (!aShownControlHasFocus()) giveBack?.();
   }
 }
