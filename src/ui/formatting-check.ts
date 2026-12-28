@@ -82,15 +82,13 @@ function sceneHeadingAt(projection: Projection, { selection }: EditorState): num
   return projection.map.scenes[projection.sceneAt(selection.head)]?.element ?? NO_ELEMENT;
 }
 
-function moveClass(
-  name: string,
-  from: HTMLElement | undefined,
-  to: HTMLElement | undefined,
-): HTMLElement | undefined {
-  if (from !== to) {
-    from?.classList.remove(name);
-    to?.classList.add(name);
-  }
+type Marks = readonly HTMLElement[];
+
+const NO_MARKS: Marks = [];
+
+function moveClass(name: string, from: Marks, to: Marks): Marks {
+  for (const mark of from) if (!to.includes(mark)) mark.classList.remove(name);
+  for (const mark of to) if (!from.includes(mark)) mark.classList.add(name);
   return to;
 }
 
@@ -143,38 +141,54 @@ export function formattingCheck({
       const layer = el("div", "formatting-marks");
       keepFocusInTheScript(layer);
       script.append(layer);
-      const marks = new Map<number, HTMLElement>();
-      let current: HTMLElement | undefined;
-      let landed: HTMLElement | undefined;
+      const marks = new Map<number, HTMLElement[]>();
+      let current = NO_MARKS;
+      let landed = NO_MARKS;
       let waiting = 0;
       let all: readonly Finding[] = [];
       let counted: readonly Finding[] = [];
-      let landedButSuppressed: readonly Finding[] = [];
+      let explainedWhereLanded: readonly Finding[] = [];
       let writing = writingAtOpening(projection, view.state);
       let entered = enteringIn(view.state);
       const presented = () => whileEntering(whileWriting(all, writing), entered);
       const caretElement = () => view.state.selection.$head.index(0);
-      const suppressedWhereLanded = (findings: readonly Finding[]): Finding[] => {
+      const allWhereLandedIfSomeSuppressed = (findings: readonly Finding[]): readonly Finding[] => {
         const { finding } = landingIn(view.state);
         const landing = finding && !finding.edited ? caretElement() : NO_ELEMENT;
-        return findings.some(({ index }) => index === landing)
-          ? []
-          : all.filter(({ index }) => index === landing);
+        const there = all.filter(({ index }) => index === landing);
+        return there.every((each) => findings.includes(each)) ? [] : there;
       };
-      const markAtCaret = () => marks.get(caretElement());
+      const marksAtCaret = () => marks.get(caretElement()) ?? NO_MARKS;
       const indicateCaret = () => {
-        const next = view.state.selection.empty ? markAtCaret() : undefined;
+        const next = view.state.selection.empty ? marksAtCaret() : NO_MARKS;
         current = moveClass("at-caret", current, next);
       };
       const hasLanded = () => landingIn(view.state).finding !== null;
       const indicateLanding = () => {
-        landed = moveClass(LANDED_CLASS, landed, hasLanded() ? markAtCaret() : undefined);
+        const fullestMark = marksAtCaret().slice(-1);
+        landed = moveClass(LANDED_CLASS, landed, hasLanded() ? fullestMark : NO_MARKS);
+      };
+      const mark = (findings: readonly Finding[], className: string) => {
+        for (const [index, messages] of explanations(findings, view.state.doc)) {
+          const first = projection.map.firstSpot(index);
+          if (!first) continue;
+          const dom = el("span", className);
+          dom.classList.toggle("right", projection.block(index)?.column === "right");
+          dom.style.top = `${spotTop(first)}px`;
+          dom.tabIndex = 0;
+          dom.setAttribute("role", "img");
+          dom.setAttribute("aria-label", messages.join(" "));
+          const tip = el("span", "finding-tip", messages.join("\n"));
+          tip.setAttribute("aria-hidden", "true");
+          dom.append(tip);
+          marks.set(index, [...(marks.get(index) ?? []), dom]);
+        }
       };
       const draw = () => {
         const findings = presented();
-        const suppressed = suppressedWhereLanded(findings);
+        const whereLanded = allWhereLandedIfSomeSuppressed(findings);
         counted = findings;
-        landedButSuppressed = suppressed;
+        explainedWhereLanded = whereLanded;
         const total = String(findings.length);
         if (count.data !== total) {
           count.data = total;
@@ -184,28 +198,10 @@ export function formattingCheck({
             `${total} formatting ${findings.length === 1 ? "finding" : "findings"} · Next finding`,
           );
         }
-        const fragment = document.createDocumentFragment();
         marks.clear();
-        for (const [index, messages] of explanations(
-          [...findings, ...suppressed],
-          view.state.doc,
-        )) {
-          const first = projection.map.firstSpot(index);
-          if (!first) continue;
-          const mark = el("span", "finding-mark");
-          mark.classList.toggle("right", projection.block(index)?.column === "right");
-          mark.classList.toggle("suppressed", suppressed[0]?.index === index);
-          mark.style.top = `${spotTop(first)}px`;
-          mark.tabIndex = 0;
-          mark.setAttribute("role", "img");
-          mark.setAttribute("aria-label", messages.join(" "));
-          const tip = el("span", "finding-tip", messages.join("\n"));
-          tip.setAttribute("aria-hidden", "true");
-          mark.append(tip);
-          fragment.append(mark);
-          marks.set(index, mark);
-        }
-        layer.replaceChildren(fragment);
+        mark(findings, "finding-mark");
+        mark(whereLanded, "finding-mark suppressed");
+        layer.replaceChildren(...[...marks.values()].flat());
         indicateCaret();
         indicateLanding();
       };
@@ -219,7 +215,7 @@ export function formattingCheck({
         const findings = presented();
         if (
           !sameFindings(findings, counted) ||
-          !sameFindings(suppressedWhereLanded(findings), landedButSuppressed)
+          !sameFindings(allWhereLandedIfSomeSuppressed(findings), explainedWhereLanded)
         ) {
           draw();
         }
@@ -264,8 +260,7 @@ export function formattingCheck({
           const nowEntered = enteringIn(state);
           if (state.doc !== previous.doc) {
             clearTimeout(waiting);
-            current?.classList.remove("at-caret");
-            current = undefined;
+            current = moveClass("at-caret", current, NO_MARKS);
             writing = {
               element: caretElementUnlessSelecting(state),
               sceneHeading: sceneHeadingAt(projection, state),

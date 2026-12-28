@@ -643,6 +643,36 @@ describe("the marks in Focus mode", () => {
     expect(check.shown()).toEqual([]);
   });
 
+  it("show both findings of a heading where F8 lands on it, and outside Focus mode only its prefix's while the caret is there", () => {
+    const check = inFocusMode([
+      heading("|INT. LAMP ROOM - NIGHT"),
+      action("The lamp turns."),
+      heading("KITCHEN - DAY"),
+      heading("EXT. SHORE - DAY"),
+      action("Wind."),
+    ]);
+    const explaining = () =>
+      [...check.layer.querySelectorAll(".finding-mark.at-caret .finding-tip")]
+        .filter((tip) => styles.shown(tip.parentElement as HTMLElement) === "shown")
+        .map((tip) => tip.textContent);
+    check.pressF8();
+    expect(check.elementAtCaret()).toBe(2);
+    expect(check.shown()).toEqual([PREFIX_AND_EMPTY_SCENE]);
+    expect(explaining()).toEqual([PREFIX_AND_EMPTY_SCENE.replace(". This", ".\nThis")]);
+    expect(check.count()).toBe("1");
+    document.body.classList.remove("focus");
+    expect(check.shown()).toEqual([PREFIX]);
+    expect(explaining()).toEqual([PREFIX]);
+    document.body.classList.add("focus");
+    check.caretIn(2, 3);
+    expect(check.shown()).toEqual([PREFIX_AND_EMPTY_SCENE]);
+    check.caretIn(0);
+    expect(check.shown()).toEqual([]);
+    document.body.classList.remove("focus");
+    expect(check.shown()).toEqual([PREFIX_AND_EMPTY_SCENE]);
+    expect(explaining()).toEqual([]);
+  });
+
   it("hide the landed one again on entering Focus mode with the caret still there", () => {
     const check = inFocusMode(FINDINGS_ON_TWO_PAGES);
     check.pressF8();

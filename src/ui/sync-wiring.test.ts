@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { writeDraft } from "../core/draft-file.ts";
 import { newTitlePage, type Script } from "../core/model.ts";
-import { DICTIONARY, draftPath, manifestPath } from "../core/project-file.ts";
+import { DICTIONARY, draftPath, manifestPath, withActiveDraft } from "../core/project-file.ts";
 import { type BackupStatus, type Change, NOT_CONNECTED } from "./backup.ts";
 import { draftTexts } from "./draft-texts.ts";
 import { toDocument } from "./editor-model.ts";
@@ -212,11 +212,30 @@ const cleanSaver: SyncWiringSide["saver"] = {
   holdSaves: async () => () => {},
 };
 
-function syncing(incoming = [draftPath("Salt Line", FIRST)], saver = cleanSaver) {
+function withRealSaver() {
+  const written: string[] = [];
+  const saver = new Saver(
+    {
+      texts: async (script) => draftTexts(script),
+      write: async (_, { draft }) => {
+        written.push(draft);
+      },
+      reconcileCopy: async () => {},
+      create: async () => onSalt,
+    },
+    { state: () => {}, shown: () => {}, failed: () => {}, placed: () => {} },
+  );
+  return { saver, written };
+}
+
+function syncing(
+  incoming = [draftPath("Salt Line", FIRST)],
+  saver = cleanSaver,
+  arrival = arriving(),
+) {
   const heard: string[] = [];
   let status: BackupStatus = { ...behind(1), incoming };
   const state = { dialogOpen: false, inView: true };
-  const arrival = arriving();
   const backup = {
     get status() {
       heard.push("status read");
@@ -253,7 +272,7 @@ function syncing(incoming = [draftPath("Salt Line", FIRST)], saver = cleanSaver)
   invoke.mockImplementation(async (command: string, args: unknown) => {
     heard.push(`rust: ${command} ${JSON.stringify(args ?? null)}`);
     if (command === "bring_in") {
-      return { result: "updated", changes: [changed(draftPath("Salt Line", FIRST))], moves: [] };
+      return { result: "updated", changes: incoming.map(changed), moves: [] };
     }
     return null;
   });
@@ -340,37 +359,65 @@ describe("sync in the window", () => {
     expect(heard).toContain("rust: glance_at_github null");
   });
 
-  it("offers Load for a draft edited before GitHub answers after launch, saving the edit and replacing nothing", async () => {
+  it("keeps the draft launch opened when the other computer made another one active, writing nothing to it", async () => {
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
-    const written: string[] = [];
-    const saver = new Saver(
-      {
-        texts: async (script) => draftTexts(script),
-        write: async (_, { draft }) => {
-          written.push(draft);
-        },
-        reconcileCopy: async () => {},
-        create: async () => onSalt,
-      },
-      { state: () => {}, shown: () => {}, failed: () => {}, placed: () => {} },
+    const { saver, written } = withRealSaver();
+    const nowOnRewrite = {
+      ...saltRenamed,
+      info: withActiveDraft(saltRenamed.info, REWRITE),
+    };
+    const { wiring, heard, arrival, answer } = syncing(
+      [manifestPath("Salt Line"), draftPath("Salt Line", REWRITE)],
+      saver,
+      arriving({ library: [nowOnRewrite, tide] }),
     );
-    const { wiring, heard, arrival, answer } = syncing(undefined, saver);
     answer({ ...behind(1), state: "backedUp", checking: true, incoming: [] });
     saver.showOpened(onSalt, harbour, toDocument(harbour.elements));
     wiring.listen();
-    const typed: Script = {
-      ...harbour,
-      elements: [{ type: "sceneHeading", text: "INT. HARBOUR OFFICE - DAWN" }],
-    };
-    saver.changed(toDocument(typed.elements));
-    answer(behind(2));
+    answer({
+      ...behind(2),
+      incoming: [manifestPath("Salt Line"), draftPath("Salt Line", REWRITE)],
+    });
     wiring.heard(behind(2));
     await settled();
-    expect(wiring.banner.element.hidden).toBe(false);
-    expect(heard.some((step) => step.startsWith("rust: bring_in"))).toBe(false);
-    expect(arrival.heard).toEqual([]);
-    expect(saver.snapshot()).toEqual(typed);
+    expect(heard).toContain(
+      'rust: bring_in {"keep":{"kind":"draft","path":"Salt Line/drafts/First Draft.tir"}}',
+    );
+    expect(arrival.heard).toEqual(["follow", "relist"]);
+    expect(arrival.followed).toEqual([{ project: nowOnRewrite, file: FIRST }]);
+    expect(wiring.banner.element.hidden).toBe(true);
     expect(await saver.settle()).toBe(true);
-    expect(written).toEqual([writeDraft(typed)]);
+    expect(written).toEqual([]);
   });
+
+  it.each([
+    ["not saved yet", false],
+    ["saved already", true],
+  ])(
+    "offers Load for a draft edited before GitHub answers after launch, the edit %s, replacing nothing",
+    async (_, saved) => {
+      vi.spyOn(document, "hasFocus").mockReturnValue(true);
+      const { saver, written } = withRealSaver();
+      const { wiring, heard, arrival, answer } = syncing(undefined, saver);
+      answer({ ...behind(1), state: "backedUp", checking: true, incoming: [] });
+      saver.showOpened(onSalt, harbour, toDocument(harbour.elements));
+      wiring.listen();
+      const typed: Script = {
+        ...harbour,
+        elements: [{ type: "sceneHeading", text: "INT. HARBOUR OFFICE - DAWN" }],
+      };
+      saver.changed(toDocument(typed.elements));
+      if (saved) await saver.settle();
+      expect(saver.unsaved).toBe(!saved);
+      answer(behind(2));
+      wiring.heard(behind(2));
+      await settled();
+      expect(wiring.banner.element.hidden).toBe(false);
+      expect(heard.some((step) => step.startsWith("rust: bring_in"))).toBe(false);
+      expect(arrival.heard).toEqual([]);
+      expect(saver.snapshot()).toEqual(typed);
+      expect(await saver.settle()).toBe(true);
+      expect(written).toEqual([writeDraft(typed)]);
+    },
+  );
 });

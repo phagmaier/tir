@@ -278,6 +278,10 @@ export class ProjectsScreen {
     this.root.focus({ preventScroll: true });
   }
 
+  keepFocus(): void {
+    if (!this.root.contains(document.activeElement)) this.focus();
+  }
+
   saved(status: SaveStatus): void {
     this.indicator.saved(status);
   }

@@ -2102,16 +2102,6 @@ describe("the desk's settings on screen (brief, Look)", () => {
     expect(calls).toEqual(["enteredFocusMode"]);
   });
 
-  it("entering focus mode from a finding's mark, which it hides, sends the keys back to the script", () => {
-    const { desk: shown, parts, calls } = desk();
-    const mark = el("span", "finding-mark");
-    mark.tabIndex = 0;
-    parts.pages.append(mark);
-    mark.focus();
-    shown.set({ focus: true });
-    expect(calls).toEqual(["enteredFocusMode", "focusScript"]);
-  });
-
   it("returns the keys to the script when leaving focus mode closes the scene overlay", () => {
     const {
       desk: shown,

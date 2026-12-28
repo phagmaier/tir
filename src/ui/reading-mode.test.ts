@@ -846,6 +846,55 @@ describe("the writing aids in Focus mode (brief, Look)", () => {
     }
   });
 
+  it("hide at Select all, and stay hidden once Focus mode is entered again and the caret comes back", async () => {
+    const { desk, view } = deskOverAReadableScript({ ...DEFAULT_SETTINGS, focus: true }, AIDED);
+    await settled();
+    for (const key of [F7, F8]) {
+      pressKey(key, view.dom);
+      await settled();
+      expect(aids()).not.toEqual(UNDISTURBED);
+      const { selection } = view.state;
+      view.dispatch(view.state.tr.setSelection(new AllSelection(view.state.doc)));
+      expect(aids()).toEqual(UNDISTURBED);
+      desk.set({ focus: false });
+      desk.set({ focus: true });
+      expect(aids()).toEqual(UNDISTURBED);
+      view.dispatch(view.state.tr.setSelection(selection));
+      expect(aids()).toEqual(UNDISTURBED);
+    }
+  });
+
+  it("give the script the keys when entering or leaving Focus mode takes the focused one away", async () => {
+    const { desk, view, select } = deskOverAReadableScript({ ...DEFAULT_SETTINGS, focus: true }, [
+      heading("INT. LAMP ROOM - NIGHT"),
+      action("The lamp turns."),
+      heading("INT. BOAT - NIGHT"),
+      heading("EXT. SHORE - DAY"),
+      action("Wind."),
+      cue("TEO"),
+      action("He waits."),
+    ]);
+    const focusTheMarkShown = () => {
+      const [mark] = [...document.querySelectorAll<HTMLElement>(".finding-mark")].filter(
+        (dom) => styles.shown(dom) === "shown",
+      );
+      mark?.focus();
+      expect(document.activeElement?.matches(".finding-mark")).toBe(true);
+    };
+    await settled();
+    pressKey(F8, view.dom);
+    expect(view.state.selection.$head.parent.textContent).toBe("INT. BOAT - NIGHT");
+    desk.set({ focus: false });
+    focusTheMarkShown();
+    desk.set({ focus: true });
+    expect(document.activeElement).toBe(view.dom);
+    select(textStart(view.state.doc, 0));
+    pressKey(F8, view.dom);
+    focusTheMarkShown();
+    desk.set({ focus: false });
+    expect(document.activeElement).toBe(view.dom);
+  });
+
   it("return from Reading mode as they were, though the selection moved while reading", async () => {
     const { view, read, routes, select } = deskOverAReadableScript(
       { ...DEFAULT_SETTINGS, focus: true },

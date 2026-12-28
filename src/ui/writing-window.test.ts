@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { undo } from "prosemirror-history";
 import { TextSelection } from "prosemirror-state";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { readDraft, writeDraft } from "../core/draft-file.ts";
 import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import { type Annotations, newTitlePage, type Script } from "../core/model.ts";
@@ -30,13 +30,18 @@ import type { DraftChangeSide, DraftExportSide } from "./drafts.ts";
 import { elementStart, textStart } from "./editor-harness.ts";
 import { fromDocument, toDocument } from "./editor-model.ts";
 import { ExportMenu } from "./export-menu.ts";
+import { loadFontsWith } from "./fixtures/fonts.ts";
 import { fromIndex } from "./fixtures/index-markup.ts";
 import { pressKey, pressOnAButton } from "./fixtures/keys.ts";
 import { inMountedEditors, laidOutEditor } from "./fixtures/mounted-editor.ts";
 import { listedProject } from "./fixtures/projects.ts";
 import { painted, settled } from "./fixtures/waits.ts";
 import { CommandError } from "./ipc.ts";
+import type { Library } from "./library.ts";
 import type { Opening } from "./opening.ts";
+import type { Projects } from "./projects.ts";
+import { PageCounter } from "./projects-list.ts";
+import { ProjectsScreen } from "./projects-screen.ts";
 import type { Place } from "./saving.ts";
 import { SCREENPLAY_OVERVIEW } from "./screenplay-overview.ts";
 import { sceneSidebar } from "./sidebar.ts";
@@ -79,7 +84,9 @@ const tideOpening: Opening = {
 };
 
 function windowWith(
-  menus: Partial<Pick<WritingWindowParts, "draftMenu" | "exportMenu" | "editor" | "preview">> = {},
+  menus: Partial<
+    Pick<WritingWindowParts, "draftMenu" | "exportMenu" | "editor" | "preview" | "screen">
+  > = {},
 ) {
   const heard: string[] = [];
   const log = (step: string) => () => {
@@ -288,6 +295,7 @@ function windowWith(
         state.screenShown = true;
       },
       focus: log("screen focus"),
+      keepFocus: () => {},
       setEditable: (on: boolean) => heard.push(`screen editable ${on}`),
     },
     backupPanel: {
@@ -644,13 +652,20 @@ describe("the script on screen", () => {
     expect(writing.back()).toBe(true);
   });
 
-  it("replaces the script behind the Projects screen, which keeps focus", () => {
+  it("replaces the script behind the Projects screen, which stays", () => {
     const { writing, heard, state } = windowWith();
     state.screenShown = true;
     writing.replace(tideOpening);
     expect(heard[0]).toBe(`editor opens ${JSON.stringify(station.elements)}`);
-    expect(heard.slice(-2)).toEqual(["sync changed", "screen focus"]);
     expect(state.screenShown).toBe(true);
+  });
+
+  it("closes the script behind the Projects screen without closing the backup panel there", () => {
+    const { writing, heard, state } = windowWith();
+    state.screenShown = true;
+    writing.closeToProjects();
+    expect(heard).toContain("settings project null");
+    expect(heard).not.toContain("backup panel closes false");
   });
 
   it("opens a draft's bookmarks with its script, whether shown or brought in", () => {
@@ -751,6 +766,108 @@ describe("the script on screen", () => {
     writing.closeToProjects();
     expect(heard.slice(-1)).toEqual(['screen shows, saved {"state":"saved"}']);
     expect(heard).toContain("settings project null");
+  });
+});
+
+describe("work that arrives behind the Projects screen", () => {
+  inMountedEditors();
+  loadFontsWith(async () => []);
+
+  const theirs: Opening = {
+    script: { ...dock, elements: [...dock.elements, action("Rain.")] },
+    place: onSalt,
+    name: "Salt Line",
+  };
+
+  async function inProjects() {
+    const { editor, view } = laidOutEditor(station.elements);
+    let library: Library = { names: [], projects: [salt, tide], unreadable: [] };
+    let open: string | null = salt.folder;
+    const screen = new ProjectsScreen({
+      projects: {} as Projects,
+      pages: new PageCounter(async () => writeDraft(station)),
+      list: async () => library,
+      libraryPlace: async () => "",
+      settleReportingFailure: async () => {},
+      openFolder: () => open,
+      visibilityChanged: () => {},
+      back: () => {},
+      rememberPlace: () => editor.rememberPlace(),
+      backupOf: async () => "none",
+      backupPanel: { toggle: () => {}, close: () => {} },
+      themeSwitch: button(),
+    });
+    onTestFinished(() => screen.hide());
+    const { writing } = windowWith({ editor, screen });
+    writing.open({ script: station, place: onSalt, name: "Salt Line" });
+    writing.showProjects();
+    await settled();
+    const one = (selector: string) =>
+      document.querySelector(`#projects ${selector}`) as HTMLElement;
+    return {
+      view,
+      one,
+      filterTo(query: string) {
+        const field = one(".projects-filter input") as HTMLInputElement;
+        field.focus();
+        field.value = query;
+        field.dispatchEvent(new Event("input"));
+        field.setSelectionRange(2, 2);
+        return field;
+      },
+      rows: () =>
+        [...document.querySelectorAll<HTMLElement>("#projects .prow:not([hidden])")].map(
+          ({ dataset }) => dataset.folder,
+        ),
+      replaces() {
+        writing.hold(true);
+        writing.replace(theirs);
+        writing.hold(false);
+        screen.relist();
+      },
+      closes() {
+        library = { ...library, projects: [tide] };
+        open = null;
+        writing.hold(true);
+        writing.closeToProjects();
+        writing.hold(false);
+        screen.relist();
+      },
+    };
+  }
+
+  it.each([
+    ["replaces the draft", "replaces", ["Salt Line", "Tide Line"]],
+    ["closes the draft", "closes", ["Tide Line"]],
+  ] as const)("%s without touching a filter being typed", async (_, arrives, listed) => {
+    const projects = await inProjects();
+    const field = projects.filterTo("li ne");
+    projects[arrives]();
+    expect(document.activeElement).toBe(field);
+    await settled();
+    expect(document.activeElement).toBe(field);
+    expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["li ne", 2, 2]);
+    expect(projects.rows()).toEqual(listed);
+  });
+
+  it("leaves focus on the More button it was on once the list is drawn again", async () => {
+    const { one, replaces } = await inProjects();
+    one('[data-folder="Tide Line"] .more').focus();
+    replaces();
+    await settled();
+    expect(document.activeElement).toBe(one('[data-folder="Tide Line"] .more'));
+  });
+
+  it.each([
+    ["the page body", (_: HTMLElement) => (document.activeElement as HTMLElement).blur()],
+    ["the script behind it", (script: HTMLElement) => script.focus()],
+  ])("takes focus off %s, then gives it to the first project", async (_, moveFocus) => {
+    const { view, one, replaces } = await inProjects();
+    moveFocus(view.dom);
+    replaces();
+    expect(document.activeElement?.id).toBe("projects");
+    await settled();
+    expect(document.activeElement).toBe(one(".prow .open"));
   });
 });
 

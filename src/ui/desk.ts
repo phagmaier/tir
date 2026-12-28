@@ -834,16 +834,17 @@ export class Desk {
     const barsChanged =
       next.focus !== was?.focus || next.sidebarCollapsed !== was?.sidebarCollapsed;
     if (barsChanged) {
+      const active = document.activeElement;
       if (next.focus && was && !was.focus) {
+        const hidden =
+          !!active?.matches(".finding-mark") ||
+          this.barsInF6Order.some((bar) => bar.contains(active));
         this.zoomMenu.close();
         this.side.enteredFocusMode();
-        const active = document.activeElement;
-        const onAHiddenMark = !!active?.matches(".finding-mark");
-        if (onAHiddenMark || this.barsInF6Order.some((bar) => bar.contains(active))) {
-          this.side.focusScript();
-        }
-      } else if (this.overlayOpen) {
-        this.side.focusScript();
+        if (hidden) this.side.focusScript();
+      } else {
+        const hidden = !next.focus && !!active?.matches(".finding-mark.suppressed");
+        if (hidden || this.overlayOpen) this.side.focusScript();
       }
       if (next.focus !== was?.focus) topbar.classList.remove("revealed");
       const moveBars = () => {

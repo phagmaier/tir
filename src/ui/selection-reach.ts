@@ -76,7 +76,7 @@ export function reach(selection: Selection): Reach | null {
   };
 }
 
-const isCaretBetweenElements = (selection: Selection) =>
+export const isCaretBetweenElements = (selection: Selection) =>
   selection.empty && selection.$head.depth === 0;
 
 export const caretInText = new Plugin({

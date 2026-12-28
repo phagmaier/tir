@@ -613,7 +613,7 @@ export class WritingWindow {
     this.keepPlace();
     editor.open(next.script.elements, this.restoredFor(next), next.script.annotations);
     this.showOpened(next);
-    screen.focus();
+    screen.keepFocus();
   }
 
   private showOpened(opening: Opening): void {
@@ -694,7 +694,7 @@ export class WritingWindow {
 
   closeToProjects(): void {
     this.closeScript();
-    this.openProjects();
+    if (!this.parts.screen.shown) this.openProjects();
   }
 
   showProjects(): void {

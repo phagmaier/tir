@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 
-import { EditorState, TextSelection } from "prosemirror-state";
+import { EditorState, TextSelection, type Transaction } from "prosemirror-state";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
 import type { Word } from "../core/spelling.ts";
+import { setElementType } from "./commands.ts";
 import { show, stateOf } from "./editor-harness.ts";
 import { schema } from "./editor-model.ts";
 import { pressKey } from "./fixtures/keys.ts";
@@ -733,6 +734,63 @@ describe("the underlines in Focus mode", () => {
     await pass();
     expect(check.squiggled()).toContain("wrnog");
     expect(check.underlined()).toEqual([]);
+  });
+
+  const at = (state: EditorState, offset: number) => posOf(state, "wrnog", offset);
+  const TOUCHING: readonly [string, number, (state: EditorState) => Transaction][] = [
+    ["a letter typed at its start", 0, (state) => state.tr.insertText("s")],
+    [
+      "Backspace over the space before it",
+      0,
+      (state) => state.tr.delete(at(state, -1), at(state, 0)),
+    ],
+    ["Delete over the space after it", 5, (state) => state.tr.delete(at(state, 5), at(state, 6))],
+    ["Enter at its start", 0, (state) => state.tr.split(at(state, 0))],
+    ["a letter typed inside it", 2, (state) => state.tr.insertText("s")],
+  ];
+
+  it.each(TOUCHING)("hide the landed word for %s", async (_, offset, edit) => {
+    const check = await inFocusMode([action("|A tide is wrnog now.")]);
+    await check.land();
+    check.caretIn("wrnog", offset);
+    expect(check.underlined()).toEqual(["wrnog"]);
+    check.view.dispatch(edit(check.view.state));
+    expect(check.underlined()).toEqual([]);
+    await pass(SPELL_CHECK_DELAY_MS);
+    expect(check.underlined()).toEqual([]);
+  });
+
+  it("hide the landed word when Backspace joins its element to the one above", async () => {
+    const check = await inFocusMode([action("|Rain"), action("wrnog now.")]);
+    await check.land();
+    check.caretIn("wrnog", 0);
+    const start = posOf(check.view.state, "wrnog");
+    check.view.dispatch(check.view.state.tr.delete(start - 2, start));
+    expect(show(check.view.state)).toEqual([action("Rain|wrnog now.")]);
+    expect(check.underlined()).toEqual([]);
+  });
+
+  it("keep the landed word shown through one change that edits both sides of it", async () => {
+    const check = await inFocusMode([action("|A tide is wrnog now.")]);
+    await check.land();
+    const { state, dispatch } = check.view;
+    const whereTheWordWas = at(state, 2);
+    dispatch(
+      state.tr
+        .insertText("!", at(state, 9))
+        .insertText("Slowly, ", 1)
+        .insertText("e", whereTheWordWas),
+    );
+    expect(show(check.view.state)).toEqual([action("Slowly, A tiede is {wrnog} now!.")]);
+    expect(check.underlined()).toEqual(["wrnog"]);
+  });
+
+  it("keep the landed word that starts its element shown when the element becomes Dialogue", async () => {
+    const check = await inFocusMode([cue("MARA"), action("|wrnog now.")]);
+    await check.land();
+    setElementType("dialogue")(check.view.state, check.view.dispatch);
+    expect(show(check.view.state)).toEqual([cue("MARA"), dialogue("{wrnog} now.")]);
+    expect(check.underlined()).toEqual(["wrnog"]);
   });
 
   it("hide the landed word once an edit inside it leaves another misspelling", async () => {

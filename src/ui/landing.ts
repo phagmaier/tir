@@ -1,7 +1,8 @@
 import { type EditorState, Plugin, PluginKey, type Transaction } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
 import { navigationMapping } from "./move-scene.ts";
-import { type Place, stillUnder } from "./spelling.ts";
+import { isCaretBetweenElements } from "./selection-reach.ts";
+import type { Place } from "./spelling.ts";
 
 interface LandedFinding {
   readonly start: number;
@@ -33,14 +34,43 @@ function whileTheCaretIsInItsElement(
   return was === finding.start ? { start, edited: true } : null;
 }
 
+function touches({ mapping }: Transaction, { from, to }: Place): boolean {
+  let start = from;
+  let end = to;
+  let touched = false;
+  for (const map of mapping.maps) {
+    map.forEach((changedFrom, changedTo) => {
+      touched ||= changedFrom <= end && start <= changedTo;
+    });
+    start = map.map(start);
+    end = map.map(end);
+  }
+  return touched;
+}
+
+function onlyItsElementIsRestyled(
+  word: Place,
+  followed: Place,
+  { before, doc }: Transaction,
+): boolean {
+  const was = before.resolve(word.from).parent;
+  const now = doc.resolve(followed.from).parent;
+  return followed.from === word.from && now.content.eq(was.content);
+}
+
+function editsTheWord(word: Place, followed: Place, tr: Transaction): boolean {
+  return touches(tr, word) && !onlyItsElementIsRestyled(word, followed, tr);
+}
+
 function whileTheCaretIsInItsWord(
   misspelling: DecorationSet,
   tr: Transaction,
   { doc, selection: { head } }: EditorState,
 ): DecorationSet {
   const followed = tr.docChanged ? misspelling.map(tr.mapping, doc) : misspelling;
-  const word = followed.find()[0];
-  return word && word.from <= head && head <= word.to && stillUnder(doc, word)
+  const [was] = misspelling.find();
+  const [word] = followed.find();
+  return was && word && word.from <= head && head <= word.to && !editsTheWord(was, word, tr)
     ? followed
     : DecorationSet.empty;
 }
@@ -50,14 +80,16 @@ export const landing = new Plugin<Landing>({
   state: {
     init: () => NOWHERE,
     apply(tr, was, _before, state) {
-      if (was === NOWHERE && !tr.getMeta(key)) return was;
-      const awaitingACaretInText = !tr.docChanged && state.selection.$head.depth === 0;
-      if (awaitingACaretInText) return was;
-      const next: Landing = {
-        finding: whileTheCaretIsInItsElement(was.finding, tr, state),
-        misspelling: whileTheCaretIsInItsWord(was.misspelling, tr, state),
-        ...(tr.getMeta(key) as Partial<Landing> | undefined),
-      };
+      const landed = tr.getMeta(key) as Partial<Landing> | undefined;
+      if (was === NOWHERE && !landed) return was;
+      const awaitingACaretInText = !tr.docChanged && isCaretBetweenElements(state.selection);
+      const followed: Landing = awaitingACaretInText
+        ? was
+        : {
+            finding: whileTheCaretIsInItsElement(was.finding, tr, state),
+            misspelling: whileTheCaretIsInItsWord(was.misspelling, tr, state),
+          };
+      const next: Landing = { ...followed, ...landed };
       return next.finding === null && next.misspelling === DecorationSet.empty ? NOWHERE : next;
     },
   },
@@ -70,9 +102,8 @@ export const landAgain = (tr: Transaction, landed: Landing): Transaction => tr.s
 
 export function landOnMisspelling(tr: Transaction, { from, to }: Place): Transaction {
   if (!inFocusMode()) return tr;
-  const word = tr.doc.textBetween(from, to);
   const misspelling = DecorationSet.create(tr.doc, [
-    Decoration.inline(from, to, { class: LANDED_CLASS }, { word }),
+    Decoration.inline(from, to, { class: LANDED_CLASS }),
   ]);
   return tr.setMeta(key, { misspelling } satisfies Partial<Landing>);
 }

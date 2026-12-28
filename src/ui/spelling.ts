@@ -44,7 +44,7 @@ export function menuAddsWordsWith(view: EditorView, add: (word: string) => void)
   return () => wordAdders.delete(view);
 }
 
-export const stillUnder = (doc: Node, { from, to, spec }: Decoration) =>
+const stillUnder = (doc: Node, { from, to, spec }: Decoration) =>
   doc.textBetween(from, to, BETWEEN_ELEMENTS) === spec.word;
 
 function follow(squiggles: DecorationSet, tr: Transaction): DecorationSet {
