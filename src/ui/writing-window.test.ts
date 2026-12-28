@@ -35,6 +35,7 @@ import { fromIndex } from "./fixtures/index-markup.ts";
 import { pressKey, pressOnAButton } from "./fixtures/keys.ts";
 import { inMountedEditors, laidOutEditor } from "./fixtures/mounted-editor.ts";
 import { listedProject } from "./fixtures/projects.ts";
+import { editing, inTemporaryLibrary } from "./fixtures/saving.ts";
 import { painted, settled } from "./fixtures/waits.ts";
 import { CommandError } from "./ipc.ts";
 import type { Library } from "./library.ts";
@@ -1321,13 +1322,13 @@ describe("what holds the window", () => {
     expect(document.activeElement).toBe(script);
   });
 
-  function windowWithTitlePageOpen() {
+  function windowWithTitlePageOpen(change: (page: Script["titlePage"]) => void = () => {}) {
     const root = fromIndex("#title-page");
     document.body.append(fromIndex("#title-page-row"), fromIndex("#back-to-script"), root);
     const titlePage = new TitlePageView(
       root,
       document.createElement("div"),
-      () => {},
+      change,
       () => {},
       () => () => {},
       () => {},
@@ -1337,6 +1338,59 @@ describe("what holds the window", () => {
     const inPage = <T extends HTMLElement>(selector: string) => root.querySelector(selector) as T;
     return { ...opened, title: inPage("#tp-title"), inPage };
   }
+
+  function typeInTitle(field: HTMLTextAreaElement, value: string) {
+    field.focus();
+    const init = { inputType: "insertText", bubbles: true };
+    field.dispatchEvent(new InputEvent("beforeinput", init));
+    field.value = value;
+    field.dispatchEvent(new InputEvent("input", init));
+  }
+
+  describe("saving the title page", () => {
+    inTemporaryLibrary();
+
+    it("holds undo during close and saves undo and redo once the writer stays", async () => {
+      const { side, saver } = editing({ ...station, titlePage: newTitlePage() });
+      const { writing, inPage } = windowWithTitlePageOpen((page) => saver.editTitlePage(page));
+      const contact = inPage<HTMLTextAreaElement>("#tp-contact");
+      typeInTitle(contact, "Quay Street");
+      await saver.settle();
+      writing.closingChanged(true);
+      pressKey({ key: "z", ctrlKey: true }, contact);
+      expect(contact.value).toBe("Quay Street");
+      contact.blur();
+      writing.closingChanged(false);
+      pressKey({ key: "z", ctrlKey: true });
+      await saver.settle();
+      expect(side.onDisk().draft.titlePage.contact).toBe("");
+      pressKey({ key: "y", ctrlKey: true });
+      await saver.settle();
+      expect(side.onDisk().draft.titlePage.contact).toBe("Quay Street");
+    });
+  });
+
+  it.each(["arrival", "switch"])("forgets both directions of title history on %s", (how) => {
+    const { writing, inPage } = windowWithTitlePageOpen();
+    const title = inPage<HTMLTextAreaElement>("#tp-title");
+    const contact = inPage<HTMLTextAreaElement>("#tp-contact");
+    typeInTitle(title, "Station");
+    typeInTitle(contact, "Old address");
+    pressKey({ key: "z", ctrlKey: true });
+    expect(contact.value).toBe("");
+    if (how === "arrival") {
+      writing.hold(true);
+      writing.replace({ script: dock, place: onSalt, name: "Salt Line" });
+      writing.hold(false);
+    } else {
+      writing.show(tideOpening);
+    }
+    title.focus();
+    pressKey({ key: "z", ctrlKey: true });
+    contact.focus();
+    pressKey({ key: "y", ctrlKey: true });
+    expect([title.value, contact.value]).toEqual(["Station", ""]);
+  });
 
   describe.each(HOLDS)("with the title page open, once %s", (_, hold) => {
     it("leaves the keys in a control outside the page that still shows", () => {

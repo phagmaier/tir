@@ -6,6 +6,7 @@ import { fromIndex } from "./fixtures/index-markup.ts";
 import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { inMountedEditors } from "./fixtures/mounted-editor.ts";
 import { HEADER_CHANGES, movedDown, scriptBehind } from "./fixtures/script-behind.ts";
+import { flush } from "./fixtures/waits.ts";
 import { TitlePageView } from "./title-page.ts";
 
 interface Shown {
@@ -389,6 +390,154 @@ describe("the title page", () => {
   });
 });
 
+describe("undo in title fields", () => {
+  const undo = () => pressKey({ ctrlKey: true, key: "z" });
+  const redo = () => pressKey({ ctrlKey: true, shiftKey: true, key: "Z" });
+  const field = (id: string) => shown.root.querySelector(`#tp-${id}`) as HTMLTextAreaElement;
+
+  function edit(value: string, inputType = "insertText", caret = value.length) {
+    const input = document.activeElement as HTMLTextAreaElement;
+    const init = { inputType, bubbles: true, isComposing: inputType.endsWith("CompositionText") };
+    input.dispatchEvent(new InputEvent("beforeinput", init));
+    input.value = value;
+    input.setSelectionRange(caret, caret);
+    input.dispatchEvent(new InputEvent("input", init));
+  }
+
+  it("takes back a run of typing only in the focused field, leaving the script's own undo next", () => {
+    script = scriptBehind({ from: 52, caret: 300 });
+    const { view } = script.editor;
+    view.dispatch(view.state.tr.insertText("Now "));
+    shown.trigger.click();
+    edit("Fog");
+    field("contact").focus();
+    edit("M");
+    edit("Ma");
+    field("title").focus();
+    edit("Fog Bank", "insertFromPaste");
+    field("contact").focus();
+    expect(undo().defaultPrevented).toBe(true);
+    expect(field("contact").value).toBe("");
+    expect(field("title").value).toBe("Fog Bank");
+    expect(shown.changes.at(-1)).toMatchObject({ title: "Fog Bank", contact: "" });
+    const count = shown.changes.length;
+    expect(undo().defaultPrevented).toBe(true);
+    expect(shown.changes).toHaveLength(count);
+    expect(view.state.doc.textContent).toBe("Now The bell rings.");
+    redo();
+    expect(field("contact").value).toBe("Ma");
+    expect(shown.root.querySelector('[data-print="contact"]')?.textContent).toBe("Ma");
+    expect(redo().defaultPrevented).toBe(true);
+    expect(shown.changes).toHaveLength(count + 1);
+    shown.toScript.click();
+    view.focus();
+    undo();
+    expect(view.state.doc.textContent).toBe("The bell rings.");
+    expect(shown.changes.at(-1)?.contact).toBe("Ma");
+  });
+
+  it("restores the selection before a cut and the caret after a paste, and drops redo on typing", () => {
+    shown.trigger.click();
+    edit("High tide");
+    const title = field("title");
+    title.setSelectionRange(0, 4, "backward");
+    edit(" tide", "deleteByCut", 0);
+    edit("Low tide", "insertFromPaste", 3);
+    title.setSelectionRange(8, 8);
+    undo();
+    expect([title.value, title.selectionStart]).toEqual([" tide", 0]);
+    undo();
+    expect([
+      title.value,
+      title.selectionStart,
+      title.selectionEnd,
+      title.selectionDirection,
+    ]).toEqual(["High tide", 0, 4, "backward"]);
+    redo();
+    pressKey({ ctrlKey: true, key: "y" });
+    expect([title.value, title.selectionStart, title.selectionEnd]).toEqual(["Low tide", 3, 3]);
+    undo();
+    edit("Spring tide", "insertText", 6);
+    redo();
+    expect(title.value).toBe("Spring tide");
+  });
+
+  it("separates pauses, caret moves, drops and closing the page", () => {
+    let now = 1;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    shown.trigger.click();
+    const title = field("title");
+    edit("Sea");
+    now += 1000;
+    edit("Sea.");
+    title.setSelectionRange(0, 0);
+    edit("A Sea.", "insertText", 2);
+    edit("A Red Sea.", "insertFromDrop", 6);
+    undo();
+    expect(title.value).toBe("A Sea.");
+    undo();
+    expect(title.value).toBe("Sea.");
+    undo();
+    expect(title.value).toBe("Sea");
+    shown.view.close();
+    shown.view.open();
+    undo();
+    expect(title.value).toBe("Sea");
+    redo();
+    expect(title.value).toBe("Sea");
+  });
+
+  it("undoes both halves of a native move in a field and reselects the drop on redo", async () => {
+    shown.trigger.click();
+    const title = field("title");
+    edit("Low tide");
+    title.setSelectionRange(0, 3);
+    title.dispatchEvent(new Event("dragstart"));
+    title.dispatchEvent(new InputEvent("beforeinput", { inputType: "deleteByDrag" }));
+    title.value = " tide";
+    title.setSelectionRange(0, 0);
+    title.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertFromDrop" }));
+    title.value = " tideLow";
+    title.setSelectionRange(0, 0);
+    title.dispatchEvent(new InputEvent("input", { inputType: "deleteByDrag" }));
+    title.dispatchEvent(new InputEvent("input", { inputType: "insertFromDrop" }));
+    title.setSelectionRange(5, 8);
+    title.dispatchEvent(new Event("dragend"));
+    await flush();
+    undo();
+    expect([title.value, title.selectionStart, title.selectionEnd]).toEqual(["Low tide", 0, 3]);
+    redo();
+    expect([title.value, title.selectionStart, title.selectionEnd]).toEqual([" tideLow", 5, 8]);
+  });
+
+  it("drops the oldest edit when the field's history fills up", () => {
+    shown.trigger.click();
+    for (let i = 1; i <= 101; i++) edit(String(i), "insertFromPaste");
+    for (let i = 0; i < 101; i++) undo();
+    expect(field("title").value).toBe("1");
+    redo();
+    expect(field("title").value).toBe("2");
+  });
+
+  it("undoes a WebKit Compose replacement without stopping on the preedit or its deletion", () => {
+    shown.trigger.click();
+    const title = field("title");
+    edit("Rue");
+    title.setSelectionRange(1, 2);
+    title.dispatchEvent(new Event("compositionstart"));
+    edit("R·e", "insertCompositionText", 2);
+    edit('R"e', "insertCompositionText", 2);
+    edit("Re", "deleteCompositionText", 1);
+    title.dispatchEvent(new Event("compositionend"));
+    pressKey({ key: "Unidentified" });
+    edit("Rüe", "insertText", 2);
+    undo();
+    expect([title.value, title.selectionStart, title.selectionEnd]).toEqual(["Rue", 1, 2]);
+    redo();
+    expect([title.value, title.selectionStart]).toEqual(["Rüe", 2]);
+  });
+});
+
 describe("Use project title", () => {
   const offer = () => shown.root.querySelector("#tp-use-project") as HTMLButtonElement;
   const title = () => shown.root.querySelector("#tp-title") as HTMLTextAreaElement;
@@ -421,6 +570,25 @@ describe("Use project title", () => {
     expect(offer().hidden).toBe(false);
     offer().click();
     expect(changes).toEqual([{ ...page, title: "Salt Line" }]);
+  });
+
+  it("undoes and redoes copying as one change, including the whitespace it replaced", () => {
+    shown.view.nameProject("Salt Line");
+    shown.trigger.click();
+    typeTitle(" \n ");
+    title().setSelectionRange(1, 1);
+    offer().click();
+    pressKey({ ctrlKey: true, key: "z" });
+    expect([title().value, title().selectionStart, offer().hidden]).toEqual([" \n ", 1, false]);
+    expect(shown.root.querySelector('[data-print="title"]')?.textContent).toBe("TITLE");
+    pressKey({ ctrlKey: true, key: "y" });
+    expect([title().value, title().selectionStart, offer().hidden]).toEqual(["Salt Line", 9, true]);
+    expect(shown.changes.map((page) => page.title)).toEqual([
+      " \n ",
+      "Salt Line",
+      " \n ",
+      "Salt Line",
+    ]);
   });
 
   it("is not offered beside a Title with text, or without a project", () => {

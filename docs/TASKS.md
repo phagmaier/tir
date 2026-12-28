@@ -4,28 +4,22 @@ From the M38 review at `0a1eba2` on 27 December 2026. The writer chose both item
 
 ## Status
 
-- Next: T280
-- Last done: M38-review
+- Next: T281
+- Last done: T280
 - Last review: M38 through `ddf4df5`; fixes in `0715d0d` and `4707c1c`
 
 ## Working through the list
 
 - Use `implement` for **Next**, one task per session unless the writer names a wider scope. Read the linked requirements and the relevant code first. The [brief](brief.md) describes shipped behaviour; only the selected task's part of [Planned changes](brief.md#planned-changes) supersedes it.
-- Work top to bottom. T281 needs T280; the others have no prerequisite. If a criterion can't be verified, leave the task open with a `Blocked:` reason and the condition for resuming, and set **Next** to the first actionable item.
+- Work top to bottom. If a criterion can't be verified, leave the task open with a `Blocked:` reason and the condition for resuming, and set **Next** to the first actionable item.
 - File lists are starting points. Each task includes its tests, callers, accessible names, focus and empty or error states. Run the [checks](../AGENTS.md#checks) that cover the change.
 - **Before UI edits**, follow [Changing the UI](development.md#changing-the-ui) and use only the [isolated trial](development.md#isolated-native-trial). Press real keys in WebKitGTK: happy-dom has no native undo.
 - On completion update the [README](../README.md), the brief's current behaviour, [architecture](architecture.md), [findings](findings.md), [regression cases](regression-cases.md) and [known limits](brief.md#known-limits-and-verification-gaps) where affected. Remove the finished item and its part of Planned changes, advance **Status**, and commit code, tests and docs together under the task's ID. Run `mise run doc-links`.
 
 ## M39 — Undo in text fields and small repairs
 
-- [ ] T280 — Undo and redo in the title page's fields
-  - Spec: [Undo in text fields](brief.md#undo-in-text-fields), [title page](brief.md#title-page). Files: `src/ui/{title-page,dom,command-records,desk}.ts`; `title-page`, `writing-window`, `desk` tests.
-  - Now: Ctrl+Z and Ctrl+Shift+Z do nothing in Title, even just after typing there. WebKit [keeps undo steps but no key runs them](findings.md#selection-and-input). It keeps one list for the whole page, so `execCommand("undo")` in one field can take back text typed in another or composed in the script: use it only if live runs show it can't leave the field.
-  - Write the failing tests first: undo in a title field changes neither the script, its history nor another field; the step is saved; steps from before a replaced or switched draft can't come back.
-  - Done when: in WebKitGTK, typing, deleting, cutting, pasting, a Compose character and **Use project title** each undo and redo in every title field, with the caret, the print preview and the saved `.tir` following. Extra presses past the first or last step do nothing. Type in the script, then in two title fields, and undo in one: the others and the script stay, and back in the script Ctrl+Z still undoes the script. Repeat after a cancelled close, after a stalled arrival replaces the draft, and after switching drafts.
-
 - [ ] T281 — Undo and redo in Tir's other text fields
-  - Spec: [Undo in text fields](brief.md#undo-in-text-fields). Depends on: T280, whose handling it shares. Files: `src/ui/{dom,name-field,note-dialog,projects-screen,sidebar,backup-panel,library-move-dialog,rename-character-dialog,page-position}.ts` and their tests.
+  - Spec: [Undo in text fields](brief.md#undo-in-text-fields). Share [field history](../src/ui/field-history.ts) with the title page. Files: `src/ui/{dom,name-field,note-dialog,projects-screen,sidebar,backup-panel,library-move-dialog,rename-character-dialog,page-position}.ts` and their tests.
   - Now: the keys do nothing in Filter projects. The other fields weren't tried; check each before changing it.
   - Done when: in Filter projects and Filter scenes the list and count follow each step, and an emptied filter's text comes back. A note and the name fields undo and redo their own text, and validation messages follow. Nothing pressed in Projects or a dialog changes the script behind it. Find's Ctrl+Z still reverses Replace all in one step from wherever focus is left after it.
 

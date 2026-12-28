@@ -16,6 +16,7 @@ import { run, stateOf, type } from "./editor-harness.ts";
 import { schema } from "./editor-model.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import { ExportMenu } from "./export-menu.ts";
+import { fieldHistory } from "./field-history.ts";
 import {
   pressEscape,
   pressKey,
@@ -1389,6 +1390,18 @@ describe("a paste into a field loses its control characters (brief, Storage)", (
   it("puts it over a selection", () => {
     const { inABar } = fields(desk().parts);
     expect(pasting(inABar, "a{bc}d", "X\u001bY")).toMatchObject({ value: "aXYd", caret: [3, 3] });
+  });
+
+  it("undoes a filtered paste in a title field back to the selected text", () => {
+    const { onTheTitlePage: field } = fields(desk().parts);
+    fieldHistory(field);
+    field.focus();
+    pasting(field, "Low {water}", "t\u007fide");
+    expect(field.value).toBe("Low tide");
+    pressKey(CTRL_Z);
+    expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["Low water", 4, 9]);
+    pressKey(keys("Ctrl-y"));
+    expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["Low tide", 8, 8]);
   });
 
   it("keeps tabs and line breaks where the field has lines", () => {

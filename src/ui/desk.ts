@@ -524,7 +524,7 @@ export class Desk {
     parts.backToWriting.addEventListener("click", () => side.leaveReading());
 
     document.addEventListener("keydown", (event) => this.key(event), true);
-    document.addEventListener("beforeinput", keepControlCharactersOutOfAField, true);
+    document.addEventListener("beforeinput", keepControlCharactersOutOfAField);
     document.addEventListener("pointermove", (event) => this.revealTopBar(event));
     document.addEventListener("pointerout", (event) => {
       if (!event.relatedTarget) parts.topbar.classList.remove("revealed");

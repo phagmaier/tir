@@ -4,6 +4,7 @@ import { newTitlePage, TITLE_FIELDS, type TitleField, type TitlePage } from "../
 import type { TitleRange } from "../core/pdf-preflight.ts";
 import { aShownControlHasFocus, el } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
+import { fieldHistory } from "./field-history.ts";
 import { outOfSightBy } from "./viewport.ts";
 
 function required<T extends Element>(root: ParentNode, selector: string): T {
@@ -184,27 +185,28 @@ export class TitlePageView {
       (key) => [key, required<HTMLTextAreaElement>(this.form, `[name="${key}"]`)] as const,
     );
     this.fields = new Map(fields);
-    this.render = () => {
-      for (const [key, field] of fields) field.value = this.page[key];
-      toggle.checked = this.page.showDraftDate;
-      draw();
-    };
     const update = (page: TitlePage) => {
       this.page = page;
       draw();
       change(page);
     };
-    for (const [key, field] of fields) {
+    const loadFields = fields.map(([key, field]) => {
+      const history = fieldHistory(field);
       field.addEventListener("input", () => update({ ...this.page, [key]: field.value }));
-    }
-    toggle.addEventListener("input", () => update({ ...this.page, showDraftDate: toggle.checked }));
-    useProjectTitle.addEventListener("click", () => {
-      const title = this.projectName;
-      this.title.value = title;
-      this.title.focus({ preventScroll: true });
-      this.title.setSelectionRange(title.length, title.length);
-      update({ ...this.page, title });
+      if (field === this.title) {
+        useProjectTitle.addEventListener("click", () => {
+          field.focus({ preventScroll: true });
+          history.replace(this.projectName);
+        });
+      }
+      return () => history.reset(this.page[key]);
     });
+    this.render = () => {
+      for (const load of loadFields) load();
+      toggle.checked = this.page.showDraftDate;
+      draw();
+    };
+    toggle.addEventListener("input", () => update({ ...this.page, showDraftDate: toggle.checked }));
     this.form.addEventListener("submit", (event) => event.preventDefault());
 
     this.trigger.addEventListener("click", () => {
