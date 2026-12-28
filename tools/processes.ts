@@ -25,6 +25,14 @@ export function trialProcesses(trial: string): number[] {
   return processesWith(`TIR_CONFIG_DIR=${trial}`);
 }
 
+export function dumpingCore(pid: number): boolean {
+  try {
+    return /^CoreDumping:\s*1$/m.test(readFileSync(`/proc/${pid}/status`, "utf8"));
+  } catch {
+    return false;
+  }
+}
+
 function loopbackListenerInodes(port: number): string[] {
   const [, ...sockets] = readFileSync("/proc/self/net/tcp", "utf8").trim().split("\n");
   return sockets.flatMap((socket) => {

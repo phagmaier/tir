@@ -3,8 +3,14 @@ import type { Saver } from "./saving.ts";
 
 export interface CloseSide {
   hold(): Promise<void>;
+  written(): Promise<void>;
   close(): Promise<void>;
   ask(title: string, question: string, yes: string): Promise<boolean>;
+}
+
+function blurBeforeWebKitDropsThePage(): void {
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement) focused.blur();
 }
 
 export function closer(
@@ -27,6 +33,8 @@ export function closer(
           "Close without saving",
         ));
       if (close) {
+        await side.written();
+        blurBeforeWebKitDropsThePage();
         await side.close();
         return;
       }

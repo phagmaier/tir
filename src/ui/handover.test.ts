@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment happy-dom
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   type DiskSide,
   editing,
@@ -27,6 +28,7 @@ describe("closing", () => {
       hold: async () => {
         did.push("hold");
       },
+      written: async () => {},
       close: async () => {
         did.push("close");
       },
@@ -56,6 +58,23 @@ describe("closing", () => {
     expect(side.writes).toHaveLength(2);
     expect(side.onDisk().draft).toEqual(script());
     expect(side.onDisk().draft.elements[0]?.text).toBe("abINT. HARBOUR OFFICE - NIGHT");
+  });
+
+  it("takes focus from the page only once everything is written, just before the window closes", async () => {
+    const { saver } = editing(harbour);
+    const field = document.body.appendChild(document.createElement("textarea"));
+    onTestFinished(() => field.remove());
+    const focusedAt: Record<string, boolean> = {};
+    const window = closing();
+    window.side.written = async () => {
+      focusedAt.written = document.activeElement === field;
+    };
+    window.side.close = async () => {
+      focusedAt.close = document.activeElement === field;
+    };
+    field.focus();
+    await closer(saver, window.side, window.editable, () => "Salt Line")();
+    expect(focusedAt).toEqual({ written: true, close: false });
   });
 
   it("when the save fails, closes only if the writer chooses to, and otherwise lets typing go on", async () => {

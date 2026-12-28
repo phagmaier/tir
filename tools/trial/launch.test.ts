@@ -1,8 +1,13 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { hyprctlAnswering } from "../fixtures/hyprctl.ts";
 import { waitingProcess } from "../fixtures/waiting-process.ts";
-import { trialProcesses } from "../processes.ts";
+import { dumpingCore, trialProcesses } from "../processes.ts";
 import { inAnEmptyKit } from "./fixtures/empty-kit.ts";
+
+vi.mock("../processes.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../processes.ts")>()),
+  dumpingCore: vi.fn(() => false),
+}));
 
 const { close, TRIAL } = await inAnEmptyKit(async () => ({
   ...(await import("./launch.ts")),
@@ -18,6 +23,17 @@ test("closing the trial's window waits for its processes to exit", async () => {
     dispatching: `(sleep 0.3; kill ${pid}) > /dev/null 2>&1 & echo ok`,
   });
   expect(await close()).toBe(`Tir in ${TRIAL} closed.`);
+  expect(trialProcesses(TRIAL)).toEqual([]);
+});
+
+test("closing fails, naming the core dump, when a trial process crashes as it exits", async () => {
+  const pid = await tirRunning();
+  hyprctlAnswering({
+    windows: [{ address: "0xc", title: "Tir", pid }],
+    dispatching: `(sleep 0.3; kill ${pid}) > /dev/null 2>&1 & echo ok`,
+  });
+  vi.mocked(dumpingCore).mockImplementationOnce((dumping) => dumping === pid);
+  await expect(close()).rejects.toThrow(`crashed as it did: see \`coredumpctl info ${pid}\`.`);
   expect(trialProcesses(TRIAL)).toEqual([]);
 });
 

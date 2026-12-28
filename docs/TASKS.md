@@ -4,8 +4,8 @@ From the M38 review at `0a1eba2` on 27 December 2026. The writer chose both item
 
 ## Status
 
-- Next: T283
-- Last done: T282
+- Next: M39-review
+- Last done: T283
 - Last review: M38 through `ddf4df5`; fixes in `0715d0d` and `4707c1c`
 
 ## Working through the list
@@ -17,13 +17,6 @@ From the M38 review at `0a1eba2` on 27 December 2026. The writer chose both item
 - On completion update the [README](../README.md), the brief's current behaviour, [architecture](architecture.md), [findings](findings.md), [regression cases](regression-cases.md) and [known limits](brief.md#known-limits-and-verification-gaps) where affected. Remove the finished item and its part of Planned changes, advance **Status**, and commit code, tests and docs together under the task's ID. Run `mise run doc-links`.
 
 ## M39 — Undo in text fields and small repairs
-
-- [ ] T283 — Stop WebKit crashing as Tir closes
-  - Files: `src/ui/{desk,main,writing-window}.ts`, `src-tauri/src/closing.rs`, `tools/trial/{launch,trial}.ts`; `trial` tests.
-  - Now: open an earlier version from the draft menu, try to drag a row in the scene list, press Escape and close the window. `WebKitWebProcess` then segfaults: WebKitGTK 2.54.3 handles a field's blur after its page has gone. `coredumpctl` recorded four on 27 December with one stack: `WebPage::windowAndWebPageAreFocused`, from `resetInputMethodStateAfterBlur`, from the task `elementDidBlur` queued. The process seems to linger for 1 to 2 minutes because its core dump is being written. It happened before T276 added dragging too. No writing was at risk: the draft was saved and Tir itself had gone.
-  - The trial kit hides it: it reported three of the four as Tir not exiting within 60 s, and one as a normal close.
-  - Use `diagnosing-bugs`. Find which element blurs as the window closes and why the press matters, then whether closing with focus in the script, Find, a filter or a title field crashes too. Try settling focus before `close_window` destroys the window.
-  - Done when: none of those closes leaves a new core dump. If Tir can't prevent it, [findings](findings.md) and [known limits](brief.md#known-limits-and-verification-gaps) say what happens and when. Either way the kit fails a close whose web process crashed and names the dump, with a test. Closing still finishes every save and backup.
 
 - [ ] M39-review — Check undo across fields, then retire the plan
   - Range: `0a1eba2` through T283. Use `review-changes` with a fresh reviewer. Look hardest for any order of typing, undo, switching, holds and arriving work that changes the script, another field or another draft.

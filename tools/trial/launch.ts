@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { INSPECTOR, inspectorOwner, Page } from "../inspector.ts";
-import { trialProcesses } from "../processes.ts";
+import { dumpingCore, trialProcesses } from "../processes.ts";
 import { waitFor } from "../waits.ts";
 import { BackgroundProcess, stopEvery } from "./background.ts";
 import { type Screen, screenOf } from "./screen.ts";
@@ -11,6 +11,7 @@ import { KIT, TRIAL, WORKING_TREE } from "./trial.ts";
 const LOG = join(KIT, "dev.log");
 const BUILD_AND_LOAD_MS = 600_000;
 const SAVE_AND_EXIT_MS = 60_000;
+const CORE_DUMP_MS = 120_000;
 const APP_LOADED = `document.readyState === "complete" && !!globalThis.tirView`;
 
 function trialEnvironment(screenEnvironment: Readonly<Record<string, string>>): NodeJS.ProcessEnv {
@@ -69,16 +70,27 @@ export async function launch(screen: Screen, recordedAt?: string): Promise<strin
   return `Tir runs in ${TRIAL} on ${screen.name}; its output is in ${LOG}.`;
 }
 
-function exitedWithin(ms: number): Promise<boolean> {
-  return waitFor(
-    `Tir in ${TRIAL} and its dev server to exit`,
-    () => trialProcesses(TRIAL).length === 0,
-    ms,
-    100,
-  ).then(
-    () => true,
-    () => false,
-  );
+interface Exit {
+  readonly exited: boolean;
+  readonly crashed: readonly number[];
+}
+
+async function exitOf(running: readonly number[]): Promise<Exit> {
+  const crashed = new Set<number>();
+  const noneLeft = () => {
+    const dumping = running.filter(dumpingCore);
+    for (const pid of dumping) crashed.add(pid);
+    return dumping.length === 0 && trialProcesses(TRIAL).length === 0;
+  };
+  const exitedWithin = (ms: number) =>
+    waitFor(`Tir in ${TRIAL} and its dev server to exit`, noneLeft, ms, 100).then(
+      () => true,
+      () => false,
+    );
+  const exited =
+    (await exitedWithin(SAVE_AND_EXIT_MS)) ||
+    (crashed.size > 0 && (await exitedWithin(CORE_DUMP_MS)));
+  return { exited, crashed: [...crashed] };
 }
 
 async function stopUnclosed(why: string, options?: ErrorOptions): Promise<never> {
@@ -100,8 +112,17 @@ export async function close(): Promise<string> {
     return stopUnclosed(`could not be asked to close on ${screen.name}`, { cause: failure });
   }
   if (!closing) return stopUnclosed(`had no window to close on ${screen.name}`);
-  if (!(await exitedWithin(SAVE_AND_EXIT_MS))) {
-    return stopUnclosed(`did not exit within ${SAVE_AND_EXIT_MS / 1000} s of closing its window`);
+  const { exited, crashed } = await exitOf(running);
+  const dumps = crashed.map((pid) => `\`coredumpctl info ${pid}\``).join(" and ");
+  if (!exited) {
+    return stopUnclosed(
+      crashed.length > 0
+        ? `crashed as it closed and was still writing its core dump, ${dumps}`
+        : `did not exit within ${SAVE_AND_EXIT_MS / 1000} s of closing its window`,
+    );
+  }
+  if (crashed.length > 0) {
+    throw new Error(`Tir in ${TRIAL} closed its window, but crashed as it did: see ${dumps}.`);
   }
   return `Tir in ${TRIAL} closed.`;
 }

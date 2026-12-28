@@ -350,7 +350,7 @@ Cancel, refusal, download failure or an unsafe destination leaves the original l
 
 ## Planned changes
 
-The remaining [repair](TASKS.md) concerns a WebKit crash on close.
+All of it has shipped; the [review](TASKS.md) remains.
 
 ## Known limits and verification gaps
 

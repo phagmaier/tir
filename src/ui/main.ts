@@ -385,11 +385,11 @@ const close = closer(
   saver,
   {
     hold: () => call("hold_close"),
-    close: async () => {
+    written: async () => {
       await projects.idle();
       await settingsFile.written();
-      await call("close_window");
     },
+    close: () => call("close_window"),
     ask,
   },
   (editable) => writing.closingChanged(!editable),
