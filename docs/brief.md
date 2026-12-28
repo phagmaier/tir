@@ -350,7 +350,7 @@ Cancel, refusal, download failure or an unsafe destination leaves the original l
 
 ## Planned changes
 
-The remaining [repairs](TASKS.md) concern the README pictures and a WebKit crash on close.
+The remaining [repair](TASKS.md) concerns a WebKit crash on close.
 
 ## Known limits and verification gaps
 
