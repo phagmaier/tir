@@ -18,10 +18,13 @@
   --compact-zoom-w: 36px;
   --version-list-h: 224px;
 
+  --fade: 1;
+  --pop-border: var(--rule);
   --pop-shadow: 0 10px 36px #0003;
   --backdrop: #090c1366;
   --sheet-shadow: 0 0 0 1px var(--rule);
   --sidebar-shadow: 10px 0 20px #0002;
+  --filled-hover: brightness(1.06);
   --caret: var(--accent);
   --spell: var(--mark);
   --hit: var(--match);
@@ -31,9 +34,10 @@
   --mark-halo: color-mix(in srgb, var(--mark) 25%, transparent);
   --tip-bg: var(--rail);
   --tip-fg: var(--ink);
-  --tip-border: var(--rule);
+  --tip-border: var(--pop-border);
   --cover-ink: #fff9e9;
   --cover-ink-shadow: 0 1px 5px #0004;
+  --cover-filter: none;
 }
 :root[data-interface-text="large"] {
   --ui-scale: calc(14 / 13);
@@ -85,4 +89,32 @@
   --mark: #813d2e;
   --warn: #7a5200;
   --danger: #9e262b;
+}
+:root[data-theme="eink"] {
+  color-scheme: light;
+  --frame: #dededa;
+  --desk: #d0d0cc;
+  --rail: #e4e4e0;
+  --paper: #ecece8;
+  --ink: #1b1b1a;
+  --muted: #4b4b49;
+  --ghost: #6a6a67;
+  --rule: #a3a39f;
+  --edge: #62625f;
+  --accent: #1b1b1a;
+  --on-accent: #f1f1ed;
+  --active: #c4c4c0;
+  --select: #b4b4b0;
+  --match: #d0d0cc;
+  --mark: #4b4b49;
+  --warn: #1b1b1a;
+  --danger: #8c1d1d;
+
+  --fade: 0;
+  --pop-border: var(--edge);
+  --pop-shadow: none;
+  --sidebar-shadow: none;
+  --backdrop: #1b1b1a4d;
+  --filled-hover: opacity(0.82);
+  --cover-filter: grayscale(1);
 }

@@ -12,7 +12,7 @@ Tir is a desktop editor for feature-film spec screenplays, made for one writer o
 - **Drafts.** A project holds independent drafts, each with its own title page. Duplicate a draft to try a rewrite, compare two drafts scene by scene, preview or restore earlier versions, and see the script's pages, scenes and word counts at a glance.
 - **Finding your way.** A filterable scene list, Go to page and Go to scene, Go back after any jump, moving a scene in one step, one character's dialogue in order, and private bookmarks and notes that never print.
 - **Writing aids.** Enter and Tab move between screenplay elements. Autocomplete for names, locations, extensions and transitions; US English spelling with your own dictionary; an advisory formatting check; Find and Replace.
-- **Reading.** Reading mode, Focus mode, typewriter scrolling, light and dark themes, zoom and larger interface text.
+- **Reading.** Reading mode, Focus mode, typewriter scrolling, dark, light and E-ink themes, zoom and larger interface text.
 - **Interchange.** Import Fountain and Final Draft (FDX). Export PDF, FDX or Fountain to Downloads without ever overwriting an earlier export.
 - **Local first.** Autosaves to `~/Documents/Tir` by default, with no account. Optional backup to a private GitHub repository with your existing Git credentials, which also carries your work between computers.
 
@@ -85,7 +85,7 @@ Bookmarks and notes never print, export or copy. They're saved in the draft, so 
 
 - **Reading mode** (**Ctrl+Shift+R** or the open book at the top right) locks the script: you can select, copy, find and jump, the spelling and formatting marks hide, and **Page Down**, **Space**, **Page Up**, **Home** and **End** turn whole pages. **Escape** returns you to where you were writing.
 - **Focus mode** (**Ctrl+Shift+F**) hides the bars until you point at the top edge, and the spelling and formatting marks until you leave it. **F7** and **F8** still go to the next one and show it while you're there. **Ctrl+Shift+T** turns on typewriter scrolling, keeping the line you're writing in the middle of the window.
-- The percentage at the bottom left offers **100%**, **Fit width** and **Fit page**, and under **Interface text** makes the bars, menus and panels **Large** or **Larger** without changing the page. The sun or moon at the top right switches between the light and dark themes.
+- The percentage at the bottom left offers **100%**, **Fit width** and **Fit page**, and under **Interface text** makes the bars, menus and panels **Large** or **Larger** without changing the page. The last button at the top right switches from the dark theme to the light one, then to **E-ink**, a grey, flat look like an e-reader's page, and back to dark. PDFs come out the same whichever you use.
 
 ## Keyboard shortcuts
 

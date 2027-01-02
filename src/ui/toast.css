@@ -12,7 +12,7 @@
   border-radius: var(--r-pop);
   background: var(--rail);
   color: var(--ink);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--pop-border);
   font-size: var(--t-ui);
   line-height: 1.5;
   box-shadow: var(--pop-shadow);
@@ -20,13 +20,13 @@
   opacity: 0;
   visibility: hidden;
   transition:
-    opacity 0.25s,
-    visibility 0s 0.25s;
+    opacity calc(0.25s * var(--fade)),
+    visibility 0s calc(0.25s * var(--fade));
 }
 #toast.show {
   opacity: 1;
   visibility: visible;
-  transition: opacity 0.25s;
+  transition: opacity calc(0.25s * var(--fade));
 }
 #toast.with-action {
   display: flex;

@@ -124,6 +124,7 @@ body.sidebar-collapsed #sidebar {
 }
 body.sidebar-overlay #sidebar {
   z-index: 11;
+  border-right-color: var(--pop-border);
   box-shadow: var(--sidebar-shadow);
 }
 html.projects-shown,
@@ -138,7 +139,7 @@ html.projects-shown #canvas {
   visibility: hidden;
 }
 body.settled :is(#topbar, #sidebar, #statusbar) {
-  transition: opacity 0.45s ease;
+  transition: opacity calc(0.45s * var(--fade)) ease;
 }
 body.focus :is(#topbar, #sidebar, #statusbar) {
   opacity: 0;

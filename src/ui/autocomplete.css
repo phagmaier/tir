@@ -16,7 +16,7 @@
   border-radius: var(--r-pop);
   background: var(--rail);
   color: var(--ink);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--pop-border);
   box-shadow: var(--pop-shadow);
   font:
     var(--t-ui) / 1.5 "Inter",

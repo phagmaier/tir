@@ -219,9 +219,10 @@ function reachable(dom: Element | null): dom is HTMLElement {
   );
 }
 
-const SWITCH_FROM: Readonly<Record<Theme, { icon: IconName; name: string }>> = {
-  dark: { icon: "sun", name: "Switch to light theme" },
-  light: { icon: "moon", name: "Switch to dark theme" },
+const SWITCH_FROM: Readonly<Record<Theme, { to: Theme; icon: IconName; name: string }>> = {
+  dark: { to: "light", icon: "sun", name: "Switch to light theme" },
+  light: { to: "eink", icon: "ereader", name: "Switch to E-ink theme" },
+  eink: { to: "dark", icon: "moon", name: "Switch to dark theme" },
 };
 
 const THEME_SWITCH = "bar-icon theme-switch";
@@ -601,9 +602,7 @@ export class Desk {
   }
 
   private wireThemeSwitch(dom: HTMLButtonElement): void {
-    dom.addEventListener("click", () =>
-      this.set({ theme: this.shown.theme === "dark" ? "light" : "dark" }),
-    );
+    dom.addEventListener("click", () => this.set({ theme: SWITCH_FROM[this.shown.theme].to }));
     nameThemeSwitch(dom, this.shown.theme);
     this.themeSwitches.push(dom);
   }

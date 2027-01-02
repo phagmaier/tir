@@ -11,7 +11,7 @@ function section(title: string, misses: readonly Miss[]): string {
 export function report(result: Placement): string {
   const { paper, pages, lines, empty, characters, marks } = result;
   return [
-    `At ${zoomAndMode(result)} on ${paper === "light" ? "white" : "Night"} paper: ${pages} pages, ${lines} lines checked (${empty} of them empty), ${characters} characters in lines with tabs or text beyond ASCII, and ${marks} printed marks besides page numbers.`,
+    `At ${zoomAndMode(result)} on ${paper === "dark" ? "Night" : "white"} paper: ${pages} pages, ${lines} lines checked (${empty} of them empty), ${characters} characters in lines with tabs or text beyond ASCII, and ${marks} printed marks besides page numbers.`,
     section("Lines not where the engine puts them", result.placed),
     section("Characters not ending on the engine's cells", result.cells),
     section("Clicks that missed their character or line end", result.clicked),

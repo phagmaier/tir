@@ -39,6 +39,9 @@ async function statusBar(driver: Driver): Promise<void> {
   await driver.step("light theme", { picture: true });
   await driver.clickOn("#topbar .theme-switch");
   await driver.idle();
+  await driver.step("E-ink theme", { picture: true });
+  await driver.clickOn("#topbar .theme-switch");
+  await driver.idle();
   await driver.clickOn('#statusbar .zoom-step[aria-label="Zoom in"]');
   await driver.idle();
   await driver.step("zoomed in", { picture: true });

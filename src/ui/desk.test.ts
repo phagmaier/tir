@@ -1978,7 +1978,7 @@ describe("the desk's settings on screen (brief, Look)", () => {
     expect(steps.map((step) => step.getAttribute("aria-disabled"))).toEqual([null, "true"]);
   });
 
-  it("switches the window between dark and light themes, saving the theme and naming the one it switches to", () => {
+  it("switches the window from dark to light to E-ink and round again, saving the theme and naming the one it switches to", () => {
     const { parts, saved } = desk();
     const root = document.documentElement;
     const themeSwitch = control(parts.barRight, ".theme-switch");
@@ -1987,16 +1987,24 @@ describe("the desk's settings on screen (brief, Look)", () => {
     expect(themeSwitch.title).toBe("Switch to light theme");
     themeSwitch.click();
     expect(root.dataset.theme).toBe("light");
+    expect(themeSwitch.getAttribute("aria-label")).toBe("Switch to E-ink theme");
+    expect(themeSwitch.title).toBe("Switch to E-ink theme");
+    themeSwitch.click();
+    expect(root.dataset.theme).toBe("eink");
     expect(themeSwitch.getAttribute("aria-label")).toBe("Switch to dark theme");
     expect(themeSwitch.title).toBe("Switch to dark theme");
     themeSwitch.click();
     expect(root.dataset.theme).toBe("dark");
     expect(themeSwitch.getAttribute("aria-label")).toBe("Switch to light theme");
-    expect(saved).toEqual([{ ...DEFAULT_SETTINGS, theme: "light" }, DEFAULT_SETTINGS]);
+    expect(saved).toEqual([
+      { ...DEFAULT_SETTINGS, theme: "light" },
+      { ...DEFAULT_SETTINGS, theme: "eink" },
+      DEFAULT_SETTINGS,
+    ]);
   });
 
   it("gives out a second theme switch that always agrees with its own", () => {
-    const { desk: shown, parts, saved } = desk({ ...DEFAULT_SETTINGS, theme: "light" });
+    const { desk: shown, parts, saved } = desk({ ...DEFAULT_SETTINGS, theme: "eink" });
     const own = control(parts.barRight, ".theme-switch");
     const other = shown.newThemeSwitch();
     const names = () => [own, other].map((dom) => [dom.title, dom.getAttribute("aria-label")]);
@@ -2010,7 +2018,7 @@ describe("the desk's settings on screen (brief, Look)", () => {
     expect(names()).toEqual(both("Switch to light theme"));
     expect(other.innerHTML).toBe(own.innerHTML);
     own.click();
-    expect(names()).toEqual(both("Switch to dark theme"));
+    expect(names()).toEqual(both("Switch to E-ink theme"));
     expect(other.innerHTML).toBe(own.innerHTML);
     expect(saved.map(({ theme }) => theme)).toEqual(["dark", "light"]);
   });

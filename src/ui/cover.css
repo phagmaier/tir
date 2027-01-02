@@ -3,6 +3,7 @@
   aspect-ratio: 4 / 5;
   background: var(--desk) center / cover;
   container-type: inline-size;
+  filter: var(--cover-filter);
 }
 .cover.unreadable {
   display: grid;

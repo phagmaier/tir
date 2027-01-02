@@ -53,6 +53,7 @@ describe("the settings file", () => {
   it("keeps each readable setting and gives the default for one it cannot read", () => {
     const read = (change: string) => readSettings(file.replace(/"focus": true/, change));
     expect(read('"focus": "yes"')).toEqual({ ...settings, focus: false });
+    expect(readSettings(file.replace('"light"', '"eink"'))).toEqual({ ...settings, theme: "eink" });
     expect(readSettings(file.replace('"light"', '"sepia"'))).toEqual({
       ...settings,
       theme: "dark",

@@ -119,10 +119,10 @@ html:not(.title-page-shown, .version-shown) .scene[aria-current] .no {
 .scene .time {
   opacity: 0.86;
 }
-html[data-theme="light"] .scene .time {
+html:is([data-theme="light"], [data-theme="eink"]) .scene .time {
   opacity: 0.93;
 }
-html[data-theme="light"] .scene:is(:hover, [aria-current]) .time {
+html:is([data-theme="light"], [data-theme="eink"]) .scene:is(:hover, [aria-current]) .time {
   opacity: 1;
 }
 .speaker {

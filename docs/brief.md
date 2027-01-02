@@ -232,7 +232,7 @@ Tir's private clipboard type preserves typed case, element types, emphasis and w
 
 ## Look
 
-Follow the [design doc](design.md). Light and Dark change the entire window, including Projects, paper, the title-page preview, panels and menus. In the bars, red marks only a failed local save or a destructive action, amber marks backup problems, and the formatting count stays muted.
+Follow the [design doc](design.md). Dark, Light and E-ink change the entire window, including Projects, paper, the title-page preview, panels and menus, and never the script, its breaks or what is exported. The theme switch goes round them in that order, and Tir remembers the choice on this machine. In the bars, red marks only a failed local save or a destructive action, amber marks backup problems, and the formatting count stays muted. E-ink is grey throughout, covers included, except that red: there a backup problem shows in ink instead of amber, with the same icon and words.
 
 Tools overlay the page where space allows. Focus mode hides all three bars. The pointer at the top edge reveals the toolbar without moving the page or stealing focus, except during drag-selection. Keep it visible while hovered, focused or hosting an open menu, and while the pointer crosses from it to a Find bar moved below it. Its Focus mode button exits the mode.
 

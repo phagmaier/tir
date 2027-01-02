@@ -1,7 +1,9 @@
 import { parseRecord } from "./json.ts";
 import { type KeptPlace, readPlaces } from "./places.ts";
 
-export type Theme = "dark" | "light";
+export const THEMES = ["dark", "light", "eink"] as const;
+
+export type Theme = (typeof THEMES)[number];
 
 export type InterfaceText = "standard" | "large" | "larger";
 
@@ -75,7 +77,7 @@ export function readSettings(text: string | null): Settings {
     zoom:
       typeof zoom === "number" && Number.isFinite(zoom) ? nearestStep(zoom) : DEFAULT_SETTINGS.zoom,
     fit: fit === "width" || fit === "page" ? fit : null,
-    theme: theme === "dark" || theme === "light" ? theme : DEFAULT_SETTINGS.theme,
+    theme: THEMES.find((known) => known === theme) ?? DEFAULT_SETTINGS.theme,
     interfaceText:
       interfaceText === "large" || interfaceText === "larger"
         ? interfaceText

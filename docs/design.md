@@ -42,18 +42,20 @@ Offer three sizes in the [zoom menu](#status-bar): **Standard**, 13 px and the d
 
 ## Palette
 
-Use the Dark and Light values in [theme.css](../src/ui/theme.css) throughout the window, including paper, preview, menus and dialogs.
+Use the Dark, Light and E-ink values in [theme.css](../src/ui/theme.css) throughout the window, including paper, preview, menus and dialogs.
+
+**E-ink** looks like an E-ink page on an ordinary screen: grey-white paper, near-black ink and accent, no hue, no depth and no fades. Menus, panels, dialogs, banners and toasts take a 1 px border in the field border's colour in place of a shadow, and covers show in greyscale. Only danger keeps a hue, a dark red, so a failed save never reads as a backup problem; warning is ink, darker than the secondary text of a healthy state. A filled button pales on hover, since black can't usefully brighten. Don't imitate grain, dithering or a refresh flash: they would distract from the script.
 
 - **Accent** marks the primary action, focus, the caret, the current scene stripe and the current find match (solid accent, text on accent). With focus in the script the current match is the selection, so it shows in selection colour inside its 1 px accent ring. Reserve the filled accent button for Resume writing on Projects and the primary action of a dialog, panel, form or banner.
 - **Selected background** is for hover, pressed and current controls in the frame and sidebar, never on paper.
 - **Selection on paper** fills selected script text. **Find match** fills the other matches and adds a 2 px accent underline, so a match inside a selection still shows. A misspelling keeps its spelling underline, unless Focus mode hides it. Underlines run through descenders, as in the PDF. Check [what WebKitGTK paints](findings.md#selection-and-input), not just computed styles.
-- **Suggested text** is the rest of the highlighted suggestion, drawn after the caret and not part of the script until accepted. On paper it is 4.67:1 in Dark and 4.59:1 in Light, equally legible in both and quieter than secondary text (7.3:1 and 6.8:1) and typed text (11.6:1 and 14.1:1).
+- **Suggested text** is the rest of the highlighted suggestion, drawn after the caret and not part of the script until accepted. On paper it is 4.67:1 in Dark, 4.59:1 in Light and 4.58:1 in E-ink, equally legible in each and quieter than secondary text (7.3:1, 6.8:1 and 7.4:1) and typed text (11.6:1, 14.1:1 and 14.6:1).
 - **Advisory mark** is for marks on the page that never print: spelling underlines and the formatting margin mark. It does not appear in the bars.
 - **Secondary text** on paper draws the forced-break mark and its explanation: page furniture, not a finding, so never the advisory mark.
 - **Warning** is for backup problems and unreadable projects, always with text. **Danger** is for a failed local save and destructive actions only. The formatting count in the status bar stays in secondary text with its own glyph.
 - Disabled controls use 50% opacity.
 
-Contrast ratios (WCAG, dark then light): text on paper 11.6 and 14.1; secondary text on frame 8.3 and 5.8; paper against desk 1.22 and 1.36; selected background against frame 1.37 and 1.25; selection against paper 2.19 and 1.65; warning on frame 8.7 and 5.6; danger on frame 8.1 and 6.1; disabled control on frame 3.1 and 2.1. Re-measure in the native window before changing a value.
+Contrast ratios (WCAG, dark, light then E-ink): text on paper 11.6, 14.1 and 14.6; secondary text on frame 8.3, 5.8 and 6.5; paper against desk 1.22, 1.36 and 1.31; selected background against frame 1.37, 1.25 and 1.30; selection against paper 2.19, 1.65 and 1.76; warning on frame 8.7, 5.6 and 12.8; danger on frame 8.1, 6.1 and 6.7; disabled control on frame 3.1, 2.1 and 2.2. Re-measure in the native window before changing a value.
 
 ## Shape and controls
 
@@ -77,7 +79,7 @@ Above 586 px, one row of three columns, `minmax(0, 1fr) auto minmax(0, 1fr)`, so
 
 - **Left:** Scenes toggle, Projects, project name, draft menu. Truncate the project name first. Keep the draft name visible, with an ellipsis beyond `18ch` or where space runs out. To protect it the app drops the branch icon at 640 px and the project name at 586 px. The menu lists dated drafts, then Duplicate draft, Rename, [Screenplay overview](#supporting-views), [Compare with](#compare-with), [Earlier versions](#earlier-versions) and Delete draft. **Duplicate draft…** asks for a name inline. Explain that the copy opens and the drafts can be edited independently.
 - **Centre:** Undo and Redo, one rule, then bold, italic, underline and dual dialogue. Show a background only on hover, keyboard focus or active formatting. Fold the four formats into one quiet Format menu, removing the rule. In short windows a fold menu scrolls and opens at the checked row. Back to script replaces this group during title editing and while a [version, comparison or overview](#supporting-views) shows; Back to writing replaces it while [reading](#supporting-views).
-- **Right:** Export (PDF, Final Draft and Fountain), Find, Reading mode, Focus, keyboard shortcuts and theme. Keep the keyboard icon even in a half-width window. Name the theme switch for the theme it switches to. At 586 px and below remove the gaps so all six buttons fit.
+- **Right:** Export (PDF, Final Draft and Fountain), Find, Reading mode, Focus, keyboard shortcuts and theme. Keep the keyboard icon even in a half-width window. The theme switch goes from Dark to Light to E-ink and round again; name it for the theme it switches to and show that theme's sun, e-reader or moon. At 586 px and below remove the gaps so all six buttons fit.
 - **Order of collapse:** Drop the Scenes, Projects and Export labels before folding the formats. Neither labels nor buttons return as the window narrows. The app measures the available room with fixed name widths so the centre group never shifts with the names. On the title page hide labels at 1040 px.
 
 ### Two rows
@@ -127,7 +129,7 @@ A 32 px filter field sits 8 px above the first row, as wide as the rows, styled 
 
 A scene's [preview](brief.md#scene-sidebar) is a 280 px panel with the formatting tooltip's background, border, 8 px radius and shadow, 8 px and 10 px of padding and no animation. Scene and page sit at opposite edges in 12 px secondary, as on a speech; then the heading in 13 px ink at weight 600, or “Empty heading” in secondary at 400; the Action in 13 px ink; the speakers in 12 px secondary. Action and speakers each sit 3 px below the line before. Where the window has room beside the pane, docked or overlaid, put it 6 px right of the pane's edge, level with its row and at least 8 px inside the window's top and foot. Otherwise, as in the 390 px overlay, put it 6 px under its row at the row's left, or over a row in the window's lower half, no taller than that side allows. It never covers its own row.
 
-Use secondary text for the time of day at 86% opacity in Dark and 93% in Light. On a hovered or current row in Light use full opacity: the contrast against the selected background is 4.68:1, down to 3.61:1 at 86%.
+Use secondary text for the time of day at 86% opacity in Dark and 93% in Light and E-ink. On a hovered or current row in Light and E-ink use full opacity: the contrast against the selected background is 4.68:1 in Light, down to 3.61:1 at 86%, and 5.0:1 in E-ink.
 
 Dock from the [chosen width](brief.md#scene-sidebar) plus 860 px of window, independent of zoom: 816 px for the paper at 100%, 16 px either side and 12 px to [reserve the scrollbar](findings.md#placement-and-text). At the default 280 px that is 1140 px. The overlay leaves at least 48 px of window to its right.
 

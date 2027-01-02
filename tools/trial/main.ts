@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { DEFAULT_SETTINGS, THEMES } from "../../src/core/settings.ts";
 import { Page, usingPage } from "../inspector.ts";
 import { Run, runFolder } from "./capture.ts";
 import { compareBookmarked } from "./compare-bookmarked.ts";
@@ -34,7 +35,7 @@ const USAGE = `Usage: mise run trial <command>
   close                                       close Tir's window and wait until it exits
   capture <run> <step> [--picture] [<css>…]   record the page (default body) and files
   commands <run>                              run and record the scripted library commands
-  flow <flow> <run> [--pictures] [--light] [--bookmarked]
+  flow <flow> <run> [--pictures] [--light | --eink] [--bookmarked]
                                               reset, launch, drive and record a kept flow, close
   other <path> [<file>]                       push a file from the stand-in other machine
   diff <run> <run>                            compare two runs
@@ -86,11 +87,12 @@ else if (command === "capture" && first && second) {
   flow &&
   second &&
   !second.startsWith("--") &&
-  others.every((other) => ["--pictures", "--light", "--bookmarked"].includes(other)) &&
+  others.every((other) => ["--pictures", "--light", "--eink", "--bookmarked"].includes(other)) &&
+  !(others.includes("--light") && others.includes("--eink")) &&
   new Set(others).size === others.length
 ) {
   const pictures = others.includes("--pictures") ? "every step" : "chosen steps";
-  const theme = others.includes("--light") ? "light" : "dark";
+  const theme = THEMES.find((each) => others.includes(`--${each}`)) ?? DEFAULT_SETTINGS.theme;
   console.log(await runFlow(flow, second, pictures, theme, others.includes("--bookmarked")));
 } else if (command === "other" && first && others.length === 0) {
   pushFromOtherMachine(first, second ? readFileSync(second, "utf8") : "Not a Tir file.\n");
