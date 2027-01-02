@@ -21,6 +21,10 @@ describe("the placement check's arguments", () => {
     expect(() => optionsFrom([TRIAL, `--zoom=${zoom}`])).toThrow("--zoom needs a scale");
   });
 
+  it("can check E-ink paper even when the window uses another theme", () => {
+    expect(optionsFrom([TRIAL, "--paper", "eink"]).settings).toEqual({ theme: "eink" });
+  });
+
   it("refuses a paper it doesn't have", () => {
     expect(() => optionsFrom([TRIAL, "--paper", "cream"])).toThrow("not “cream”");
   });

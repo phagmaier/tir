@@ -34,12 +34,12 @@ const ELSEWHERE = script([...OPENING, { type: "action", text: "Someone else wrot
 
 async function statusBar(driver: Driver): Promise<void> {
   await driver.step("writing window", { picture: true });
-  await driver.clickOn("#topbar .theme-switch");
-  await driver.idle();
-  await driver.step("light theme", { picture: true });
-  await driver.clickOn("#topbar .theme-switch");
-  await driver.idle();
-  await driver.step("E-ink theme", { picture: true });
+  for (let step = 0; step < 2; step++) {
+    await driver.clickOn("#topbar .theme-switch");
+    await driver.idle();
+    const theme = await driver.evaluate<string>("document.documentElement.dataset.theme");
+    await driver.step(`${theme === "eink" ? "E-ink" : theme} theme`, { picture: true });
+  }
   await driver.clickOn("#topbar .theme-switch");
   await driver.idle();
   await driver.clickOn('#statusbar .zoom-step[aria-label="Zoom in"]');

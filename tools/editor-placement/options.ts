@@ -1,13 +1,13 @@
 import { parseArgs } from "node:util";
-import type { Settings, Theme } from "../../src/core/settings.ts";
+import { type Settings, THEMES, type Theme } from "../../src/core/settings.ts";
 import { trialFrom, zoomFrom } from "../options.ts";
 
-export const USAGE = `Usage: mise run editor-placement <trial> [--fixture <name>] [--zoom <scale>] [--focus] [--paper dark|light]
+export const USAGE = `Usage: mise run editor-placement <trial> [--fixture <name>] [--zoom <scale>] [--focus] [--paper ${THEMES.join("|")}]
   <trial>            the absolute path of the isolated trial that runs
   --fixture <name>   load that script first (default the one open)
   --zoom <scale>     check at that zoom, such as 1.25 (default the window's)
   --focus            check in focus mode
-  --paper <theme>    check on dark or light paper (default the window's)`;
+  --paper <theme>    check on the given paper (default the window's)`;
 
 export interface Options {
   readonly trial: string;
@@ -40,6 +40,8 @@ export function optionsFrom(args: string[]): Options {
 }
 
 function paperFrom(value: string | undefined): Theme | undefined {
-  if (value === undefined || value === "dark" || value === "light") return value;
-  throw new Error(`--paper needs dark or light, not “${value}”.`);
+  if (value === undefined) return undefined;
+  const theme = THEMES.find((known) => known === value);
+  if (theme) return theme;
+  throw new Error(`--paper needs one of ${THEMES.join(", ")}, not “${value}”.`);
 }

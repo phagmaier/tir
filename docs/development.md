@@ -129,7 +129,7 @@ mise run trial diff before after
 ```
 
 - Choose [surfaces](../tools/trial/flows/surfaces.ts) for the writing window, menus, backup panel and the title page at 390 and 586 × 300, [drafts](../tools/trial/flows/drafts.ts) for draft actions, exports, a comparison and the screenplay overview, [versions](../tools/trial/flows/versions.ts) for earlier versions, restore and a drag below the preview's foot, [pdf](../tools/trial/flows/pdf.ts) for a 120-page export, [projects](../tools/trial/flows/projects.ts) for library changes, imports and Filter projects, [sidebar](../tools/trial/flows/sidebar.ts) for scene navigation or [sync](../tools/trial/flows/sync.ts) for incoming changes and Find with Replace beside Load at 390 × 400 and 390 × 300.
-- `--pictures` captures every step, not just selected steps. `--light` or `--eink` starts in that theme instead of dark. `surfaces` goes round all three, so its “light theme” step shows the theme after the one it starts in. Compare like themes: every snapshot includes settings.
+- `--pictures` captures every step, not just selected steps. `--light` or `--eink` starts in that theme instead of dark. `surfaces` goes round all three, naming each switch capture for the theme shown. Compare like themes: every snapshot includes settings.
 - `--bookmarked` adds a bookmark and the note “Quartz private” to the first word of each prepared or incoming draft through [bookmarked.ts](../tools/trial/bookmarked.ts). Run `mise run trial compare-bookmarked <plain> <bookmarked>` on paired runs of `drafts`, `versions` or `sync`. It checks every step's `files/`, expecting exact draft bytes including both identities and ranges (shifted by the text typed before exports), and identical copies, exports, settings and manifests. Use `diff` separately for history, markup, focus and pictures.
 - `diff` compares run folders without global or system Git config or external diff. Exit 0 means identical, 1 different, 2 a missing run. Check `files/` and `history.txt` as well as focus in `notes.txt`, markup in `page.txt` and pictures. The pointer stays at its last click and can change hover. [PDF snapshots](../tools/trial/capture.ts) normalise dates, streams, lengths and cross-references in `files/Downloads/*.pdf.txt`. Copy the actual PDF from `trial/Downloads/` **before the next reset or flow**.
 
@@ -144,7 +144,7 @@ mise run trial flow versions after-dark --pictures
 mise run trial diff before-dark after-dark
 ```
 
-When the change touches colour, add a `before-light` and `after-light` pair with `--light`.
+When the change touches colour, add a `before-light` and `after-light` pair with `--light` and a `before-eink` and `after-eink` pair with `--eink`.
 
 Tir records on each close, offline. Compare `history.txt` at each `closed` step, then the menu dates and preview: Harbour Draft should list its revision above the First Draft recording. Escape leaves the revision intact. Restoring the older version opens Early Pages. After restart, check both title pages, scripts and histories against `files/Screenplays/Salt Line/`: the rename keeps the identity in `project.json`, Early Pages gets its own and only the earlier text, and neither draft replaces the other.
 

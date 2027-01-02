@@ -22,6 +22,7 @@ it("says what was checked, and where", () => {
   expect(report(CLEAN).split("\n")[0]).toBe(
     "At 125% in focus mode on white paper: 3 pages, 90 lines checked (1 of them empty), 40 characters in lines with tabs or text beyond ASCII, and 2 printed marks besides page numbers.",
   );
+  expect(report({ ...CLEAN, paper: "eink" })).toContain("on E-ink paper");
   expect(missesIn(CLEAN)).toBe(0);
 });
 
