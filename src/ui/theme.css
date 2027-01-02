@@ -19,6 +19,7 @@
   --version-list-h: 224px;
 
   --fade: 1;
+  --field: var(--desk);
   --pop-border: var(--rule);
   --pop-shadow: 0 10px 36px #0003;
   --backdrop: #090c1366;
@@ -92,29 +93,33 @@
 }
 :root[data-theme="eink"] {
   color-scheme: light;
-  --frame: #dededa;
-  --desk: #d0d0cc;
-  --rail: #e4e4e0;
-  --paper: #ecece8;
-  --ink: #1b1b1a;
-  --muted: #4b4b49;
-  --ghost: #6a6a67;
-  --rule: #a3a39f;
-  --edge: #62625f;
-  --accent: #1b1b1a;
-  --on-accent: #f1f1ed;
-  --active: #c4c4c0;
-  --select: #b4b4b0;
-  --match: #d0d0cc;
-  --mark: #4b4b49;
-  --warn: #1b1b1a;
+  --frame: #ececec;
+  --desk: #d7d7d7;
+  --rail: #efefef;
+  --paper: #f5f5f5;
+  --ink: #141414;
+  --muted: #484848;
+  --ghost: #6e6e6e;
+  --rule: #999;
+  --edge: #555;
+  --accent: var(--ink);
+  --on-accent: var(--paper);
+  --active: #d2d2d2;
+  --select: #acacac;
+  --match: var(--desk);
+  --mark: var(--muted);
+  --warn: var(--ink);
   --danger: #8c1d1d;
 
   --fade: 0;
+  --r: 2px;
+  --r-pop: 4px;
+  --field: var(--paper);
   --pop-border: var(--edge);
   --pop-shadow: none;
   --sidebar-shadow: none;
-  --backdrop: #1b1b1a4d;
+  --backdrop: #1414144d;
   --filled-hover: opacity(0.82);
   --cover-filter: grayscale(1);
+  --cover-ink-shadow: none;
 }

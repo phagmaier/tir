@@ -134,7 +134,7 @@ html.reading .formatting-count {
   padding: 0 4px;
   border: 1px solid var(--edge);
   border-radius: var(--r);
-  background: var(--desk);
+  background: var(--field);
   color: var(--ink);
   font: inherit;
   font-variant-numeric: tabular-nums;

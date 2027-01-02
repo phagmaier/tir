@@ -68,6 +68,7 @@
 .script-editor .skipped {
   display: none;
 }
+:where([data-theme="eink"]) ::selection,
 .script-editor ::selection {
   background: color-mix(in srgb, var(--select) 99.8%, transparent);
   color: var(--ink);

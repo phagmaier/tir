@@ -85,7 +85,8 @@ Bookmarks and notes never print, export or copy. They're saved in the draft, so 
 
 - **Reading mode** (**Ctrl+Shift+R** or the open book at the top right) locks the script: you can select, copy, find and jump, the spelling and formatting marks hide, and **Page Down**, **Space**, **Page Up**, **Home** and **End** turn whole pages. **Escape** returns you to where you were writing.
 - **Focus mode** (**Ctrl+Shift+F**) hides the bars until you point at the top edge, and the spelling and formatting marks until you leave it. **F7** and **F8** still go to the next one and show it while you're there. **Ctrl+Shift+T** turns on typewriter scrolling, keeping the line you're writing in the middle of the window.
-- The percentage at the bottom left offers **100%**, **Fit width** and **Fit page**, and under **Interface text** makes the bars, menus and panels **Large** or **Larger** without changing the page. The last button at the top right switches from the dark theme to the light one, then to **E-ink**, a grey, flat look like an e-reader's page, and back to dark. PDFs come out the same whichever you use.
+- The percentage at the bottom left offers **100%**, **Fit width** and **Fit page**, and under **Interface text** makes the bars, menus and panels **Large** or **Larger** without changing the page.
+- The last button at the top right cycles through **Dark**, **Light** and **E-ink**. E-ink uses near-black text on pale grey paper, with a dark tab for the open pane and a line under active toolbar controls. Only destructive actions and failed saves use red. Tir remembers the theme on this machine. It never changes the PDF.
 
 ## Keyboard shortcuts
 

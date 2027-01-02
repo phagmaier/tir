@@ -178,6 +178,9 @@ html.reading :is(#tools, #element-picker) {
   color: var(--accent);
   background: var(--active);
 }
+html[data-theme="eink"] #topbar button[aria-pressed="true"]:not([aria-disabled="true"]) {
+  box-shadow: inset 0 -2px var(--accent);
+}
 .format-letter {
   font-size: var(--t-lead);
   line-height: 1;

@@ -121,6 +121,11 @@
   grid-template-columns: min(40%, 232px) minmax(0, 1fr);
   background: var(--active);
 }
+html[data-theme="eink"] .featured {
+  background: var(--paper);
+  outline: 1px solid var(--edge);
+  outline-offset: -1px;
+}
 .featured .cover {
   align-self: start;
 }
